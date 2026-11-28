@@ -21,6 +21,17 @@ function confidentMatch<T>(ranked: ScoredMatch<T>[]): T | null {
 
 export type LibraryStatus = 'idle' | 'scanning' | 'matching';
 
+// <-- Windows et l'hôte ignorent la casse, pas les objets JS : un dossier renommé « no » en « No » doit garder son lien -->
+function linksByFolderName(folders: LibraryFolder[], savedLinks: Record<string, FolderLink>): Record<string, FolderLink> {
+  const savedByLowerName = new Map(Object.entries(savedLinks).map(([name, link]) => [name.toLowerCase(), link]));
+  const links: Record<string, FolderLink> = {};
+  for (const folder of folders) {
+    const link = savedByLowerName.get(folder.name.toLowerCase());
+    if (link) links[folder.name] = link;
+  }
+  return links;
+}
+
 const candidateTitles = (media: MediaSummary) =>
   [media.title.romaji, media.title.english, media.title.native, media.title.userPreferred, ...media.synonyms]
     .filter((title): title is string => Boolean(title));
@@ -114,7 +125,7 @@ class LibraryStore {
   private async scan(): Promise<void> {
     const [folders, links] = await Promise.all([invoke('library.scan'), invoke('library.getLinks')]);
     this.folders = folders;
-    this.links = links;
+    this.links = linksByFolderName(folders, links);
   }
 
   private async autoMatch(folders: LibraryFolder[]): Promise<void> {
