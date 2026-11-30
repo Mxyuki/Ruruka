@@ -18,6 +18,7 @@
   import { installSpoilers } from './lib/spoilers';
   import SetupPage from './pages/setup/SetupPage.svelte';
   import { ffmpeg } from './state/ffmpeg.svelte';
+  import { forYou } from './state/forYou.svelte';
   import { groupWatch } from './state/groupWatch.svelte';
   import { capture } from './state/capture.svelte';
   import { library } from './state/library.svelte';
@@ -82,6 +83,7 @@
   onMount(() => {
     document.addEventListener('auxclick', openLinkOnAniList);
     document.addEventListener('click', openLinkOnAniList);
+    library.init();
     playback.init();
     liveAbout.init();
     groupWatch.init();
@@ -115,6 +117,7 @@
     untrack(() => {
       mediaList.load('ANIME').catch((error) => toasts.error(error, 'Impossible de charger ta liste d’anime'));
       void library.refresh();
+      void forYou.refreshWeekly();
       void joinFromDiscord();
     });
   });

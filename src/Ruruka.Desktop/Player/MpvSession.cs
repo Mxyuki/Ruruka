@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
@@ -41,7 +42,7 @@ internal sealed record MpvLaunch(string ExecutablePath, string? ConfigDirectory)
 /// Runs one mpv process and follows its playback through mpv's JSON IPC over a named pipe.
 /// Another episode can be loaded into the same window with <see cref="TryLoadAsync"/>.
 /// </summary>
-internal sealed class MpvSession
+internal sealed class MpvSession : IMpvControl
 {
     private static readonly TimeSpan PipeConnectTimeout = TimeSpan.FromSeconds(15);
 
@@ -76,6 +77,9 @@ internal sealed class MpvSession
     private readonly Stopwatch _sinceProgress = new();
     private readonly Stopwatch _sinceSync = new();
 
+    // Null with the user's own mpv: its config decides the volume and the subtitles.
+    private readonly PlaybackMemory? _memory;
+
     // The pipe reader and bridge calls run on different threads; the episode state is swapped under this lock.
     private readonly object _gate = new();
     private readonly SemaphoreSlim _writeGate = new(1, 1);
@@ -103,9 +107,14 @@ internal sealed class MpvSession
     // Episodes sent with loadfile that mpv hasn't opened yet; until then, positions still belong to the previous file.
     private int _pendingLoads;
 
-    private MpvSession(MpvLaunch launch, PlaybackTarget target, WatchTracker tracker, IBridgeEvents events, IPlaybackListener? listener, bool isKeptOpen, IReadOnlyDictionary<string, string> options)
+    private MpvSession(MpvLaunch launch, PlaybackTarget target, WatchTracker tracker, IBridgeEvents events, IPlaybackListener? listener, bool isKeptOpen, IReadOnlyDictionary<string, string> options, PlaybackPreferenceStore? preferences)
     {
         Launch = launch;
+        if (preferences is not null)
+        {
+            _memory = new PlaybackMemory(preferences, this);
+            StartRemembering(target, options);
+        }
         _target = target;
         _tracker = tracker;
         _events = events;
@@ -158,9 +167,10 @@ internal sealed class MpvSession
     /// <param name="listener">Follows this window's playback, whichever episode it plays.</param>
     /// <param name="isKeptOpen">mpv stays on the last frame instead of quitting when the episode ends.</param>
     /// <param name="options">mpv options for this file, such as the cache of a stream.</param>
-    public static MpvSession Start(MpvLaunch launch, PlaybackTarget target, WatchTracker tracker, IBridgeEvents events, IPlaybackListener? listener, bool isKeptOpen, IReadOnlyDictionary<string, string> options)
+    /// <param name="preferences">Where each anime's volume and subtitle are kept; null leaves them to mpv.</param>
+    public static MpvSession Start(MpvLaunch launch, PlaybackTarget target, WatchTracker tracker, IBridgeEvents events, IPlaybackListener? listener, bool isKeptOpen, IReadOnlyDictionary<string, string> options, PlaybackPreferenceStore? preferences)
     {
-        var session = new MpvSession(launch, target, tracker, events, listener, isKeptOpen, options);
+        var session = new MpvSession(launch, target, tracker, events, listener, isKeptOpen, options, preferences);
         session._process.Start();
         session.RaisePriority();
         events.Emit("player.started", new { target.MediaId, target.Episode });
@@ -246,6 +256,7 @@ internal sealed class MpvSession
             SwitchEpisode(target, tracker);
             _pendingLoads++;
             _isPaused = false;
+            StartRemembering(target, options);
         }
 
         // <-- La pause survit au changement de fichier, et mpv se met en pause à la fin d'un épisode gardé ouvert -->
@@ -268,6 +279,14 @@ internal sealed class MpvSession
             _pendingLoads--;
         }
         return false;
+    }
+
+    /// <summary>Writes a volume change still waiting, so the next episode starts with it.</summary>
+    public void SavePreferences() => _memory?.Save();
+
+    private void StartRemembering(PlaybackTarget target, IReadOnlyDictionary<string, string> options)
+    {
+        if (options.TryGetValue(PlaybackOptions.Volume, out var volume)) _memory?.StartEpisode(target.MediaId, int.Parse(volume, CultureInfo.InvariantCulture));
     }
 
     /// <summary>Follows the host of a synced session: the point waits here until this mpv reports where it is.</summary>
@@ -363,6 +382,7 @@ internal sealed class MpvSession
             lock (_gate)
             {
                 _hasExited = true;
+                _memory?.Save();
                 foreach (var pending in _pendingRequests.Values) pending.TrySetResult(null);
                 _events.Emit("player.closed", new { _target.MediaId, _target.Episode, _tracker.WatchedRatio });
                 _listener?.OnPlaybackClosed(_target);
@@ -398,6 +418,11 @@ internal sealed class MpvSession
         await TrySendAsync("observe_property", 2, "duration");
         await TrySendAsync("observe_property", 3, "eof-reached");
         await TrySendAsync("observe_property", 4, "pause");
+        if (_memory is not null)
+        {
+            await TrySendAsync("observe_property", 5, "volume");
+            await TrySendAsync("observe_property", 6, "sid");
+        }
 
         using var reader = new StreamReader(pipe, Encoding.UTF8);
         while (await reader.ReadLineAsync() is { } line)
@@ -525,6 +550,12 @@ internal sealed class MpvSession
             case "pause" when data.ValueKind is JsonValueKind.True or JsonValueKind.False:
                 HandlePause(data.GetBoolean());
                 break;
+            case "volume" when data.ValueKind == JsonValueKind.Number:
+                _memory?.RecordVolume(data.GetDouble());
+                break;
+            case "sid":
+                _ = _memory?.RecordSubtitleAsync();
+                break;
         }
     }
 
@@ -555,6 +586,8 @@ internal sealed class MpvSession
             _events.Emit("player.watched", new EpisodeWatched(_target.MediaId, _target.Episode, _target.Title));
         }
         ReportProgress(position);
+        // <-- La première position prouve que le fichier est ouvert, même si « file-loaded » est parti avant la connexion au tube -->
+        if (!_isPositionKnown) _ = _memory?.RestoreSubtitleAsync();
         _isPositionKnown = true;
         ApplyHostPosition();
         if (!_sinceSync.IsRunning || _sinceSync.Elapsed >= SyncInterval) ReportSync();
@@ -567,6 +600,7 @@ internal sealed class MpvSession
         _events.Emit("player.sync", point);
         _listener?.OnPlaybackChanged(_target, point);
         RememberWindowPlace();
+        _memory?.Save();
     }
 
     // <-- Pas de minuterie pour ça : la place est relevée à chaque point de synchro, ce qui suffit à la retrouver à la fermeture -->

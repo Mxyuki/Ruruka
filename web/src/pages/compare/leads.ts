@@ -1,8 +1,8 @@
-import type { ComparisonEntry } from '../../api/queries/list';
-import type { MediaFormat, ScoreFormat } from '../../api/types';
+import type { ComparisonEntry, MediaFormat, ScoreFormat } from '../../api/types';
 import { excludedNames, requiredNames, type FilterPick } from '../../lib/filterPicks';
 import { formatUserScore, scoreScales } from '../../lib/format';
-import { indexByMedia, isSeen, strongTagRank, tasteMatch, type TasteProfile } from './tastes';
+import { isSeen, strongTagRank, type TasteProfile } from '../../lib/tasteProfile';
+import { indexByMedia, tasteMatch } from './tastes';
 
 export type LeadSort = 'match' | 'score' | 'popularity' | 'harmony';
 

@@ -35,6 +35,11 @@ internal sealed class MainForm : Form
     private bool _isExiting;
     private BridgeHost? _bridge;
     private DiscordPresence? _presence;
+    private LibraryWatcher? _libraryWatcher;
+
+    // Files copied or unpacked together make one rescan; a long copy still shows its first files without waiting for the last.
+    private static readonly TimeSpan LibraryQuietDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan LibraryLongestDelay = TimeSpan.FromSeconds(10);
     private int? _pendingMediaLink;
     private bool _isUiFinished;
     private bool _isDark;
@@ -171,6 +176,7 @@ internal sealed class MainForm : Form
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _themeSwitchTimer.Dispose();
+        _libraryWatcher?.Dispose();
         _tray.Dispose();
         base.OnFormClosed(e);
     }
@@ -319,7 +325,7 @@ internal sealed class MainForm : Form
         var router = new BridgeRouter();
         var notifier = new BackgroundPlaybackNotifier(events, this, _tray);
         _presence = new DiscordPresence(_settings, notifier, () => BeginInvoke(ShowFromTray));
-        var player = new PlayerService(_settings, notifier, _presence, () => WindowState == FormWindowState.Minimized ? RestoreBounds : Bounds);
+        var player = new PlayerService(_settings, new PlaybackPreferenceStore(AppPaths.PlaybackPreferencesFolder), notifier, _presence, () => WindowState == FormWindowState.Minimized ? RestoreBounds : Bounds);
         var stream = new StreamService(player, events);
         var capture = new CaptureService(player, _settings, events, () => BeginInvoke(ShowOverPlayer));
         capture.Attach();
@@ -328,7 +334,7 @@ internal sealed class MainForm : Form
         [
             new SettingsModule(_settings, OnSettingsChanged),
             new AuthModule(_settings, this, () => _environment!),
-            new LibraryModule(_settings, _links),
+            new LibraryModule(_settings, _links, _libraryWatcher = new LibraryWatcher(() => events.Emit("library.changed", new { }), LibraryQuietDelay, LibraryLongestDelay)),
             new CalendarModule(_calendar),
             new PlayerModule(player),
             new CaptureModule(capture, this),

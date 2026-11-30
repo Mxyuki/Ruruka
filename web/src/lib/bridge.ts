@@ -13,6 +13,8 @@ export interface Settings {
   /** The bundled Ruruka player, or the user's own mpv with their config. */
   playerKind: PlayerKind;
   libraryRoot: string | null;
+  /** Volume (in %, up to 130) of the Ruruka player for an anime whose volume was never changed. */
+  playerVolumePercent: number;
   isSetupComplete: boolean;
   hasSkipWarning: boolean;
   /** UI zoom; 0 means automatic from the window size. */
@@ -331,6 +333,8 @@ interface BridgeApi {
 }
 
 export interface BridgeEvents {
+  /** Videos or folders appeared, vanished or were renamed in the library; one event per burst of changes. */
+  'library.changed': Record<string, never>;
   'player.started': { mediaId: number; episode: number };
   'player.watched': { mediaId: number; episode: number; title: string };
   /** Sent at most every 15 s while mpv plays. */

@@ -17,6 +17,9 @@ public sealed record AppSettings
 
     public string? LibraryRoot { get; init; }
 
+    /// <summary>Volume (in %) of the Ruruka player for an anime whose volume was never changed.</summary>
+    public int PlayerVolumePercent { get; init; } = 100;
+
     public bool IsSetupComplete { get; init; }
 
     public bool HasSkipWarning { get; init; } = true;
@@ -151,7 +154,8 @@ public sealed record AppSettings
         AreEpisodeArrowsShown,
         IsNextEpisodePromptShown,
         PlayerScreenMode,
-        PlayerScreenName);
+        PlayerScreenName,
+        PlayerVolumePercent);
 }
 
 /// <summary>The settings the UI may see: the token is reduced to whether one exists.</summary>
@@ -192,7 +196,8 @@ public sealed record PublicSettings(
     bool AreEpisodeArrowsShown,
     bool IsNextEpisodePromptShown,
     string PlayerScreenMode,
-    string PlayerScreenName);
+    string PlayerScreenName,
+    int PlayerVolumePercent);
 
 /// <summary>A partial update from the UI; null fields are left unchanged.</summary>
 public sealed record SettingsPatch
@@ -248,4 +253,5 @@ public sealed record SettingsPatch
     public bool? IsNextEpisodePromptShown { get; init; }
     public string? PlayerScreenMode { get; init; }
     public string? PlayerScreenName { get; init; }
+    public int? PlayerVolumePercent { get; init; }
 }

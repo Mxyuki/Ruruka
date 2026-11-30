@@ -111,3 +111,15 @@ export interface NamedNode {
   name: { userPreferred: string };
   image: { medium: string; large?: string };
 }
+
+/** A list entry as taste analysis reads it: both score scales, and what the media is about. */
+export interface ComparisonEntry {
+  id: number;
+  mediaId: number;
+  status: MediaListStatus;
+  /** 0–100 for the maths; 0 when unscored. */
+  score100: number;
+  /** In the viewer's format, for display and filters. */
+  score: number;
+  media: MediaSummary & { genres: string[]; popularity: number | null; tags: { name: string; rank: number; isMediaSpoiler: boolean }[] };
+}

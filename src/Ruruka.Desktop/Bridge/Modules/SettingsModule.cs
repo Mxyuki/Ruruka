@@ -66,6 +66,10 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
         {
             throw new BridgeException("Le volume des vidéos va de 0 à 100 %.");
         }
+        if (patch.PlayerVolumePercent is < 0 or > Player.PlaybackOptions.MaxVolumePercent)
+        {
+            throw new BridgeException($"Le volume du lecteur va de 0 à {Player.PlaybackOptions.MaxVolumePercent} %.");
+        }
         if (patch.CalendarCovers is not (null or "all" or "single" or "none"))
         {
             throw new BridgeException("Choix d'images du calendrier inconnu.");

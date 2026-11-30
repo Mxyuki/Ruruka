@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ComparisonEntry } from '../../api/queries/list';
+  import type { ComparisonEntry } from '../../api/types';
   import type { MediaType } from '../../api/types';
   import MediaCard from '../../components/MediaCard.svelte';
   import Section from '../../components/Section.svelte';
@@ -7,7 +7,7 @@
   import { session } from '../../state/session.svelte';
   import LeadFilterBar from './LeadFilterBar.svelte';
   import { defaultMinScore, leadsFor, sharedLeads, type Lead, type LeadFilters, type LeadMode } from './leads';
-  import type { TasteProfile } from './tastes';
+  import type { TasteProfile } from '../../lib/tasteProfile';
 
   interface Props {
     mine: ComparisonEntry[];

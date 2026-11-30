@@ -4,6 +4,7 @@
   import type { SettingsPatch } from '../../lib/bridge';
   import { session } from '../../state/session.svelte';
   import PlayerWindowCard from './PlayerWindowCard.svelte';
+  import VolumeSlider from './VolumeSlider.svelte';
 
   interface Props {
     update: (patch: SettingsPatch) => Promise<void>;
@@ -39,6 +40,20 @@
       onchange={(isDiscordPresenceShown) => update({ isDiscordPresenceShown })}
     />
   </div>
+</section>
+
+<!-- Le volume de départ, avant que chaque anime garde le sien -->
+<section class="card settings-card" style:--accent="var(--colorBlond)">
+  <h2 class="note-label">Volume des anime</h2>
+  <p class="settings-hint">
+    Pour le lecteur livré avec Ruruka. Ce volume sert pour un anime dont tu n’as jamais touché le son. Dès que tu le changes pendant un épisode, cet anime garde le sien, comme le sous-titre que tu choisis. Au-delà de 100 %, le son est amplifié.
+  </p>
+  <VolumeSlider
+    label="Volume des anime par défaut"
+    max={130}
+    value={session.settings?.playerVolumePercent ?? 100}
+    onsave={(playerVolumePercent) => update({ playerVolumePercent })}
+  />
 </section>
 
 <!-- Les aides à l'enchaînement, dessinées par le lecteur Ruruka -->

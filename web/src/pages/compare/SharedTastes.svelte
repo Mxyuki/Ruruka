@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { MediaType } from '../../api/types';
   import Section from '../../components/Section.svelte';
-  import { sharedTastes, type SharedTaste, type TasteKind, type TasteProfile } from './tastes';
+  import type { TasteKind, TasteProfile } from '../../lib/tasteProfile';
+  import { sharedTastes, type SharedTaste } from './tastes';
 
   interface Props {
     myTastes: TasteProfile;

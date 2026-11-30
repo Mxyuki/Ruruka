@@ -1,7 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { fetchMediaSummaries, searchMediaByTitle } from '../api/queries/media';
 import type { MediaSummary } from '../api/types';
-import { invoke, type EpisodeFile, type FolderLink, type LibraryFolder } from '../lib/bridge';
+import { invoke, on, type EpisodeFile, type FolderLink, type LibraryFolder } from '../lib/bridge';
 import { rankMatches, type MatchCandidate, type ScoredMatch } from '../lib/titleMatch';
 import { mediaList } from './mediaList.svelte';
 import { session } from './session.svelte';
@@ -48,6 +48,11 @@ class LibraryStore {
 
   hasRoot = $derived(Boolean(session.settings?.libraryRoot));
   private pendingScan: Promise<void> | null = null;
+  private hasUnreadChange = false;
+
+  init(): void {
+    on('library.changed', () => void this.readChange());
+  }
 
   /** Rescans, links new folders and loads their media; does nothing while another refresh runs. */
   async refresh(): Promise<void> {
@@ -60,8 +65,27 @@ class LibraryStore {
     } catch (error) {
       toasts.error(error, 'Impossible de lire tes dossiers');
     } finally {
-      this.status = 'idle';
+      this.finishWork();
     }
+  }
+
+  // <-- Une lecture déjà partie a pu passer avant le changement : on la laisse finir, puis on relit -->
+  private async readChange(): Promise<void> {
+    if (session.status !== 'ready') return;
+    if (this.status !== 'idle') {
+      this.hasUnreadChange = true;
+      return;
+    }
+    // <-- L'échec de cette lecture-là est déjà signalé par celui qui l'a lancée -->
+    await this.pendingScan?.catch(() => undefined);
+    await this.refresh();
+  }
+
+  private finishWork(): void {
+    this.status = 'idle';
+    if (!this.hasUnreadChange) return;
+    this.hasUnreadChange = false;
+    void this.readChange();
   }
 
   /** Re-reads folders and links from disk only, joining a scan already in flight. Rejects on host errors. */
@@ -118,7 +142,7 @@ class LibraryStore {
     try {
       await this.autoMatch([folder]);
     } finally {
-      this.status = 'idle';
+      this.finishWork();
     }
   }
 

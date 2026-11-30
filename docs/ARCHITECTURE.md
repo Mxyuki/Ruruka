@@ -74,10 +74,10 @@ src/Ruruka.Desktop/          C# host
     Modules/                 one file per area: Settings, Auth, Library, Calendar, Player, Shell
   Settings/                  settings.json persistence + token encryption
   Auth/                      AniList OAuth window
-  Library/                   folder scanning, filename parsing, folder ↔ media links
+  Library/                   folder scanning, filename parsing, folder ↔ media links, change watching (LibraryWatcher)
   Calendar/                  calendar.json: personal events and anime hidden from the calendar (CalendarStore)
   Discord/                   Discord activity and session invitations: activity contents (DiscordActivity), pipe protocol (DiscordIpcClient), latest-state worker (DiscordPresence)
-  Player/                    mpv discovery (MpvLocator), bundled player (PlayerChoice), process + IPC (MpvSession), watched-time maths (WatchTracker), host following (SyncCorrection)
+  Player/                    mpv discovery (MpvLocator), bundled player (PlayerChoice), process + IPC (MpvSession), watched-time maths (WatchTracker), host following (SyncCorrection), per-anime volume and subtitle (PlaybackMemory, SubtitleMemory, PlaybackPreferenceStore)
   Capture/                   capture workshop: frames and clip request (CaptureService), clip cut with mpv's encoder (ClipEncoder) or the user's ffmpeg command (FfmpegClipEncoder, presets in ClipPreset), optional ffmpeg download (FfmpegService)
   Streaming/                 group watch stream: shared file + local address (StreamService), mpv's HTTP side (LoopbackStreamServer), bytes to the UI (StreamResources)
   Windowing/                 Windows 11 title-bar theming (DWM), tray icon, Ruruka icon on the player window (WindowIcon), the player window's place (WindowGeometry), startup with Windows (StartupRegistration), ruruka:// links (MediaLink)
@@ -153,6 +153,7 @@ Methods are typed in `web/src/lib/bridge.ts` (`BridgeApi`) and registered in
 
 | Event | Payload |
 |---|---|
+| `library.changed` | `{}`. Videos or folders appeared, vanished or were renamed under the library root; one per burst (see Live library) |
 | `player.started` | `{ mediaId, episode }` |
 | `player.watched` | `{ mediaId, episode }`. Fired once the episode counts as watched (see Watch tracking) |
 | `player.progress` | `{ mediaId, episode, positionSeconds, durationSeconds }`. At most every 15 s while mpv plays, plus once as soon as the duration is known |
@@ -199,6 +200,15 @@ mpv reports `file-loaded`, then asks for `duration` once (mpv only notifies chan
 `AppSettings.IsPlayerKeptOpen` (default on), mpv gets `--keep-open=yes`, and the UI offers the next
 episode on `player.ended` rather than waiting for `player.closed`.
 
+**Volume and subtitle memory.** Bundled player only: the user's own mpv keeps what its config says. Each anime has one file,
+`%APPDATA%/Ruruka/playback/<mediaId>.json`. Every launch or `loadfile` sets `volume` to the saved value, else
+`AppSettings.PlayerVolumePercent` (Settings → Lecture, 100 by default, up to mpv's 130), and resets `sid` to `auto`,
+because mpv would otherwise keep a track picked by number in the same window. `PlaybackMemory` puts the saved subtitle back at
+the first position of an episode (`SubtitleMemory.Find`: same language and name, else the only track of that language, else the
+same rank among as many; no sure match keeps mpv's own pick). Only later changes are saved, so an episode lacking the track doesn't
+erase the choice. A changed volume is written at the next sync point (2 s at most, and on pause), at an episode switch and on close.
+A closing file lists no track, which is never read as « subtitles off ».
+
 **Capture workshop.** The camera button of the Ruruka player (or the `c` key) pauses and sends the script message
 `ruruka-capture`, which mpv relays to IPC clients as a `client-message` event (`MpvSession.CaptureRequested`). The key
 binding has its own name, `ruruka-capture-key`: mpv also registers a binding's name as a message handler, so sharing the
@@ -241,7 +251,9 @@ The capture option reaches the Lua script as `--script-opts=ruruka-capture=yes|n
 
 **Player window.** The bundled mpv gets the Ruruka icon through `WM_SETICON` once it reports `window-id` (`WindowIcon`), so the taskbar
 shows Ruruka instead of mpv, and runs above normal priority. Its `mpv.conf` reads 40 s ahead into a 300 MiB memory cache: with the
-default 1 s, a disk that stalls for a moment froze the picture.
+default 1 s, a disk that stalls for a moment froze the picture. To leave the GPU and mpv's playback loop alone, the app's twinkling
+backdrop stands still while an episode plays, and the Lua script uses the observed `time-remaining` instead of asking for it again at
+each frame.
 
 **Discord activity.** Only the bundled player reports to `DiscordPresence`, through `IPlaybackListener`, and only while `AppSettings.IsDiscordPresenceShown` is on (default on). The listener belongs to the mpv session, so an episode loaded into that window keeps it. Each `player.sync` point wakes one worker that keeps only the latest state: Discord being slow or closed never holds up tracking, and no timer runs. It skips an update when the bar's end stays within 4 s (a pause, a seek or a new speed moves it), waits 4 s after each send (Discord allows 5 per 20 s) and tries to connect at most every 30 s. The pipe stays open while the app runs, because accepted invitations arrive on it. The activity is type Watching with start and end times, which draw Discord's time bar. `status_display_type` puts the anime in the status of the member list, while the profile keeps « Ruruka » as its heading with the anime below; a pause removes them and writes the time in the text. The AniList cover is the large image and the icon from the repository its small badge. With nothing to show, the activity is cleared; turning the setting off closes the pipe, which also ends invitations in both directions.
 
@@ -366,6 +378,23 @@ Events are stored as one first day plus `repeatWeeks` (the first week included),
 AniList's `timeUntilAiring` snapshot, and each visit to the home page reloads the anime list when an
 episode it announces has aired since it was loaded (`mediaList.refreshIfAired`).
 
+**For you.** `/for-you` (home → « Au hasard », also its « Pour toi » pool) lists up to 100 anime the viewer never started, planned ones included.
+`state/forYou.svelte.ts` builds the taste profile of the comparison page (`lib/tasteProfile.ts`) from the viewer's list without dropped
+titles, then searches AniList (`api/queries/recommendations.ts`) for the top-rated media of the 5 favourite tags and 3 favourite genres,
+plus the popular ones of those genres, all `onList: false`. The 100 best-fitting planned titles are added by id. AniList counts each
+aliased `Page` against its rate limit, so this stays at about 13 pages. `lib/recommendations.ts` ranks by taste fit plus public average
+(65 % at least), ignores cast tags that fit nearly everything, and keeps a sequel only when every anime prequel is finished (completed
+or rewatching; one still being watched doesn't count).
+
+**Weekly picks.** The result is kept in the WebView's `localStorage` (`lib/savedPicks.ts`), per account, with its date. At launch
+(`forYou.refreshWeekly`) and on each later load, picks from an earlier week (weeks start on Monday, local time) are drawn up again from
+the current list; within the week they are reused with no search. A title started or dropped since leaves the grid at once. If the
+renewal fails, last week's picks stay, with a toast. « Refaire l'enquête » renews them at any time.
+
+**Random draw.** « N'importe lequel » draws from the 3,000 best-rated anime off the viewer's list (`onList: false`), under the same
+sequel rule. Letting AniList leave the list out keeps the pool that size however much someone has watched, whereas widening a global
+ranking would hit AniList's 5,000-result page depth. Planned titles have their own « À voir » pool.
+
 **Home hero.** The « affaire du jour » is the newest AniList airing notification from the last 12 hours
 whose episode the viewer hasn't watched yet (`fetchRecentAirings`, read with
 `resetNotificationCount: false` so the unread badge stays). Without one, it falls back to the
@@ -387,6 +416,13 @@ title bar's « Retour » button (and the mouse back button) appear only when the
 back to, and it remembers each entry's scroll offset. Explorer writes its filters and its last loaded
 page into its own address with `replaceQuery` (`pages/search/searchQuery.ts`); coming back reloads
 those pages from the API cache and restores the scroll offset.
+
+**Live library.** `library.scan` starts `LibraryWatcher` on the root (again after a change of root or a watch error). Windows raises
+the changes, so there is no polling. It listens to folder names and video file names only, never to writes, so a download in
+progress stays quiet; a client that renames its finished file to a video is caught by the rename. A burst makes one
+`library.changed`: after 2 s of quiet, or 10 s after its first change. `state/library.svelte.ts` then refreshes (scan and auto-matching),
+once more if a change arrived while it was already working, and open pages follow through the store. A drive that can't be watched
+still gets the rescan on page opening below.
 
 **Skip warning.** Before playing, `playback.requestPlay` compares the episode to the list
 progress. If it's more than one ahead, it shows a dialog suggesting `progress + 1`. The user
@@ -486,6 +522,7 @@ full rows as fit around 12 (12 on 4 columns, 15 on 5), and balance the rows when
 | Editing your own statuses, deleting your own activity (« ⋯ » menu), who liked on heart hover, scores on completions | ✅ |
 | Editing / deleting your own replies, activity subscriptions | 🔜 next: `api/queries/activity.ts` + `components/ActivityReplies.svelte` |
 | Comparing lists with another user: affinity, shared tastes, filtered leads both ways | ✅ |
+| For you: 100 unseen anime picked from the viewer's favourite genres and tags | ✅ |
 | Share card for a media entry (copy or save as PNG) | ✅ |
 | A user's reviews (`/user/:name/reviews`, read-only) | ✅ |
 | Writing reviews, forum, recommendations voting | 🔜 |

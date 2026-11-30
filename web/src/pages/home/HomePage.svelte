@@ -147,6 +147,7 @@
 
     <aside>
       <Section title="Au hasard">
+        {#snippet action()}<a class="btn btn-ghost btn-sm" href="#/for-you">Pour toi : 100 pistes</a>{/snippet}
         <RandomPick />
       </Section>
       <Section title="Bientôt">

@@ -3,7 +3,7 @@ using Ruruka.Desktop.Settings;
 
 namespace Ruruka.Desktop.Bridge.Modules;
 
-internal sealed class LibraryModule(SettingsStore settings, LinkStore links) : IBridgeModule
+internal sealed class LibraryModule(SettingsStore settings, LinkStore links, LibraryWatcher watcher) : IBridgeModule
 {
     public void Register(BridgeRouter router)
     {
@@ -25,7 +25,12 @@ internal sealed class LibraryModule(SettingsStore settings, LinkStore links) : I
     {
         var root = settings.Current.LibraryRoot;
         if (string.IsNullOrWhiteSpace(root)) return Task.FromResult<IReadOnlyList<LibraryFolder>>([]);
-        return Task.Run(() => LibraryScanner.Scan(root));
+        return Task.Run(() =>
+        {
+            // <-- La surveillance démarre avant la lecture : un fichier arrivé pendant celle-ci sera signalé -->
+            watcher.Watch(root);
+            return LibraryScanner.Scan(root);
+        });
     }
 
     private sealed record SetLinkParams(string FolderName, FolderLink Link);

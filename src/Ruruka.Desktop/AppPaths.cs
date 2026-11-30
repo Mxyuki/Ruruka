@@ -17,6 +17,9 @@ internal static class AppPaths
 
     public static string CalendarFile => Path.Combine(RoamingData, "calendar.json");
 
+    /// <summary>One file per anime: the volume and subtitle chosen on its last episode.</summary>
+    public static string PlaybackPreferencesFolder => Path.Combine(RoamingData, "playback");
+
     /// <summary>The media id a second Ruruka, started by a link, leaves for the running one.</summary>
     public static string PendingMediaLinkFile => Path.Combine(LocalData, "pending-media-link.txt");
 

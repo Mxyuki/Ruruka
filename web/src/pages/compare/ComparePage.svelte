@@ -9,11 +9,12 @@
   import { formatRelativeTime } from '../../lib/format';
   import type { RouteParams } from '../../lib/router.svelte';
   import { userPath } from '../../lib/routes';
+  import { tasteProfile } from '../../lib/tasteProfile';
   import { session } from '../../state/session.svelte';
   import AffinityCard from './AffinityCard.svelte';
   import LeadsSection from './LeadsSection.svelte';
   import SharedTastes from './SharedTastes.svelte';
-  import { affinityOf, tasteProfile } from './tastes';
+  import { affinityOf } from './tastes';
 
   let { params }: { params: RouteParams } = $props();
 

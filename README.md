@@ -34,10 +34,14 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
 - **Ta liste AniList, en plus calme.** Accueil avec l'épisode du jour, tes enquêtes en cours,
   les sorties à venir et ce que regardent tes amis.
 - **Ton dossier d'anime relié à AniList.** Chaque sous-dossier est reconnu tout seul (même les
-  collections rangées par saison). Si Ruruka se trompe, tu corriges le lien en deux clics.
+  collections rangées par saison). Si Ruruka se trompe, tu corriges le lien en deux clics. Un
+  épisode qui arrive dans le dossier apparaît sans recharger la page.
 - **Lecteur Ruruka intégré.** Il lit les mêmes formats que mpv, avec une barre simple qui s'efface pendant
   l'épisode : temps restant, chapitres, sous-titres, audio, vitesse et décalages. Si tu préfères
   ton mpv et sa configuration, tu le choisis dans les réglages.
+- **Le son et les sous-titres de chaque anime.** Avec le lecteur Ruruka, le volume et le sous-titre
+  que tu choisis reviennent à l'épisode suivant du même anime. Le volume de départ des autres se
+  règle dans **Réglages → Lecture**, et la molette sur le volume monte ou descend le son.
 - **Capture d'un moment.** Le bouton appareil photo du lecteur (ou la touche `C`) fige l'image et ouvre
   l'atelier : tu recadres, tu gardes ou non les sous-titres, puis tu copies l'image ou tu l'enregistres
   en pleine résolution. L'onglet « Clip » découpe les dernières secondes (ou l'extrait de ton choix) dans
@@ -93,7 +97,11 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   (clic ou flèches). Arrivé à la dernière page, ta progression AniList (chapitre et tome) se met
   à jour toute seule.
 - **Un anime au hasard.** Sur l'accueil, tire au sort ce que tu vas regarder : dans tes anime en
-  cours, ta liste « À voir », ou n'importe quel anime populaire que tu n'as pas terminé.
+  cours, ta liste « À voir », tes pistes « Pour toi », ou parmi les 3 000 anime les mieux notés
+  qui ne sont pas dans ta liste (jamais la suite d'un anime que tu n'as pas fini).
+- **Pour toi.** Jusqu'à 100 anime que tu n'as pas commencés, choisis d'après les genres et les
+  mots-clés que tu regardes et notes le mieux. La sélection se renouvelle chaque semaine, et un
+  anime que tu commences en disparaît.
 - **Personnes.** Cherche un personnage, un seiyuu ou un membre du staff. La page d'un seiyuu
   montre tous ses personnages, chacun une seule fois, triables par date, favoris ou nom. La page
   d'un personnage montre ses seiyuu (avec « Enfant », « Adulte »… quand AniList le précise) et le

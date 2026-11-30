@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playback } from '../state/playback.svelte';
   import Kira from './Kira.svelte';
 
   // <-- Positions fixes (en % de la fenêtre) : le décor reste le même à chaque lancement -->
@@ -10,7 +11,7 @@
   ];
 </script>
 
-<div class="backdrop" aria-hidden="true">
+<div class="backdrop" class:is-still={playback.nowPlaying !== null} aria-hidden="true">
   <span class="blob is-mauve"></span>
   <span class="blob is-blond"></span>
   <span class="blob is-sky"></span>
@@ -65,6 +66,11 @@
   .sparkle {
     position: absolute;
     animation: twinkle 5s ease-in-out infinite;
+  }
+
+  /* <-- Pendant un épisode, le décor se fige : la fenêtre restée derrière le lecteur ne doit pas redessiner sur la même carte graphique --> */
+  .is-still .sparkle {
+    animation-play-state: paused;
   }
 
   @keyframes twinkle {

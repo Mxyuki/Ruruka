@@ -1,6 +1,6 @@
 import { cached, invalidate, minuteMs } from '../cache';
 import { gql } from '../client';
-import type { FuzzyDate, ListEntry, ListEntryChanges, MediaListStatus, MediaSummary, MediaType, PublicListEntry, ScoreFormat } from '../types';
+import type { ComparisonEntry, FuzzyDate, ListEntry, ListEntryChanges, MediaType, PublicListEntry, ScoreFormat } from '../types';
 import { listEntryFields, mediaSummaryFields } from './fragments';
 
 const listCollectionQuery = `
@@ -57,18 +57,6 @@ export function fetchUserList(userName: string, type: MediaType, scoreFormat: Sc
     );
     return uniqueEntries(MediaListCollection.lists);
   });
-}
-
-/** A list entry as the comparison page reads it: both score scales, and what the media is about. */
-export interface ComparisonEntry {
-  id: number;
-  mediaId: number;
-  status: MediaListStatus;
-  /** 0–100 for the maths; 0 when unscored. */
-  score100: number;
-  /** In the viewer's format, for display and filters. */
-  score: number;
-  media: MediaSummary & { genres: string[]; popularity: number | null; tags: { name: string; rank: number; isMediaSpoiler: boolean }[] };
 }
 
 const comparisonListQuery = `

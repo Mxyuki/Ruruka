@@ -57,6 +57,7 @@ public sealed class SettingsStore
         IsNextEpisodePromptShown = patch.IsNextEpisodePromptShown ?? settings.IsNextEpisodePromptShown,
         PlayerScreenMode = patch.PlayerScreenMode ?? settings.PlayerScreenMode,
         PlayerScreenName = patch.PlayerScreenName ?? settings.PlayerScreenName,
+        PlayerVolumePercent = patch.PlayerVolumePercent ?? settings.PlayerVolumePercent,
         ClipPresets = patch.ClipPresets?.Select(preset => preset with { IsBuiltIn = false }).ToList() ?? settings.ClipPresets,
     });
 

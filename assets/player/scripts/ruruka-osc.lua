@@ -5,6 +5,10 @@ local hideDelaySeconds = 2
 local refreshSeconds = 0.5
 local seekStepSeconds = 10
 local promptSeconds = 10
+local volumeWidth = 170
+local volumeSliderMinWidth = 106
+local volumeButtonWidth = 40
+local volumeWheelStep = 2
 
 local colors = {
     ink = '301E2B',
@@ -43,6 +47,7 @@ local state = {
     mouseY = -1,
     drag = nil,
     zones = {},
+    volumeArea = nil,
     tracks = {},
     chapters = {},
     previousEpisode = nil,
@@ -196,9 +201,9 @@ local function requestEpisode(direction)
 end
 
 -- <-- La carte « épisode suivant » n'existe que dans les dernières secondes ; le temps restant sert aussi de décompte -->
-local function promptRemaining()
+local function promptRemaining(knownRemaining)
     if not state.promptEpisode or state.isPromptDismissed then return nil end
-    local remaining = mp.get_property_number('time-remaining')
+    local remaining = knownRemaining or mp.get_property_number('time-remaining')
     if remaining and remaining <= promptSeconds then return math.max(remaining, 0) end
     return nil
 end
@@ -261,7 +266,10 @@ local function drawVolume(canvas, x, y, width, unit)
     local volume = mp.get_property_number('volume', 100)
     local maximum = mp.get_property_number('volume-max', 130)
     local buttonSize = 40 * unit
+    local hasSlider = width >= volumeSliderMinWidth * unit
+    state.volumeArea = { x0 = x, y0 = y, x1 = x + (hasSlider and width or buttonSize), y1 = y + buttonSize }
     iconButton(canvas, x, y, buttonSize, isMuted and 'muted' or 'volume', function() mp.commandv('cycle', 'mute') end)
+    if not hasSlider then return end
 
     local x0 = x + buttonSize + 6 * unit
     local x1 = x + width
@@ -398,7 +406,7 @@ end
 
 local function drawBar(canvas, width, height, unit)
     local margin = 22 * unit
-    local barWidth = math.min(1040 * unit, width - 2 * margin)
+    local barWidth = math.min(1120 * unit, width - 2 * margin)
     local barHeight = 104 * unit
     local x0 = (width - barWidth) / 2
     local x1 = x0 + barWidth
@@ -446,10 +454,8 @@ local function drawBar(canvas, width, height, unit)
         cursor = cursor + rowHeight + 4 * unit
     end
     cursor = cursor + 8 * unit
-    if not isCompact then
-        drawVolume(canvas, cursor, rowY, 170 * unit, unit)
-    end
 
+    -- Les boutons de droite se placent d'abord : le volume ne prend que la place qu'ils laissent
     iconButton(canvas, x1 - padding - rowHeight, rowY, rowHeight, 'fullscreen', function() mp.commandv('cycle', 'fullscreen') end)
     local right = x1 - padding - rowHeight - 8 * unit
     if isCaptureEnabled then
@@ -462,13 +468,23 @@ local function drawBar(canvas, width, height, unit)
         { name = 'audio', label = 'Audio' },
         { name = 'subtitles', label = isCompact and 'ST' or 'Sous-titres' },
     }
-    if #state.chapters > 0 and not isCompact then entries[#entries + 1] = { name = 'chapters', label = 'Chapitres' } end
-    for _, entry in ipairs(entries) do
-        local labelSize = 21 * unit
-        right = right - (labelWidth(entry.label, labelSize) + 24 * unit)
+    local function buttonWidth(label)
+        return labelWidth(label, 21 * unit) + 24 * unit
+    end
+    local function placeEntry(entry)
+        right = right - buttonWidth(entry.label)
         labelButton(canvas, right, rowY, rowHeight, entry.label, unit, function() toggleMenu(entry.name) end, state.menu == entry.name)
         right = right - 6 * unit
     end
+    for _, entry in ipairs(entries) do placeEntry(entry) end
+    -- Dans une petite fenêtre, « Chapitres » s'efface avant la glissière du volume : la frise montre déjà les chapitres
+    local chapters = { name = 'chapters', label = 'Chapitres' }
+    local roomWithChapters = right - cursor - buttonWidth(chapters.label) - 6 * unit
+    if #state.chapters > 0 and roomWithChapters >= volumeSliderMinWidth * unit then placeEntry(chapters) end
+
+    local volumeRoom = math.min(volumeWidth * unit, right - cursor)
+    state.volumeArea = nil
+    if volumeRoom >= volumeButtonWidth * unit then drawVolume(canvas, cursor, rowY, volumeRoom, unit) end
 
     drawMenu(canvas, x1, y0 - 16 * unit, unit)
 end
@@ -646,12 +662,23 @@ local function onRelease()
     render()
 end
 
--- <-- Molette : défile dans un menu, règle le volume ailleurs -->
+local function isPointerOverVolume()
+    local area = state.isVisible and state.volumeArea
+    return area and state.mouseX >= area.x0 and state.mouseX <= area.x1 and state.mouseY >= area.y0 and state.mouseY <= area.y1
+end
+
+-- <-- Molette : sur le volume elle règle le son (et le rétablit s'il était coupé), même un menu ouvert ; ailleurs elle fait défiler le menu -->
 local function onWheel(direction)
+    if isPointerOverVolume() then
+        mp.set_property_bool('mute', false)
+        mp.commandv('add', 'volume', direction * volumeWheelStep)
+        show()
+        return
+    end
     if state.menu then
         state.menuScroll = state.menuScroll - direction
     else
-        mp.commandv('add', 'volume', direction * 2)
+        mp.commandv('add', 'volume', direction * volumeWheelStep)
     end
     render()
 end
@@ -728,8 +755,9 @@ mp.observe_property('pause', 'bool', function(_, isPaused)
 end)
 
 -- <-- La carte se lève une seule fois, quand le temps restant passe sous le seuil : la minuterie de rafraîchissement prend ensuite le relais -->
-mp.observe_property('time-remaining', 'number', function()
-    local isDue = promptRemaining() ~= nil
+-- La valeur reçue suffit : la redemander à mpv à chaque image interromprait sa boucle de lecture
+mp.observe_property('time-remaining', 'number', function(_, value)
+    local isDue = value ~= nil and promptRemaining(value) ~= nil
     if isDue and not state.isPromptActive then
         state.isPromptActive = true
         refreshTimer:resume()
