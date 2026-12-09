@@ -29,8 +29,9 @@
   /** Avatars seen in the finder, for people whose AniList list isn't loaded yet. */
   let foundAvatars = $state<Record<string, string>>({});
 
-  function add(partner: Partner, avatarUrl: string | null) {
+  function add(partner: Partner, avatarUrl: string | null, userId?: number) {
     if (avatarUrl) foundAvatars[partnerKey(partner)] = avatarUrl;
+    if (userId) sharedWatches.rememberPartnerId(partner.name, userId);
     if (partners.some((other) => partnerKey(other) === partnerKey(partner))) return;
     partners = [...partners, partner];
   }

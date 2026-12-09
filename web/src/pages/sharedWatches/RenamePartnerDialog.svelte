@@ -6,9 +6,10 @@
   import { forbiddenNameCharacters, partnerKey, type Partner } from '../../lib/groupWatchNote';
   import { sharedWatches } from '../../state/sharedWatches.svelte';
   import { toasts } from '../../state/toasts.svelte';
+  import FriendNameField from './FriendNameField.svelte';
   import PartnerDot from './PartnerDot.svelte';
   import RewriteProgress from './RewriteProgress.svelte';
-  import { formatRewriteTime } from './rewriteTime';
+  import { formatRewriteTime, rewritePaceNote } from './rewriteTime';
 
   interface Props {
     partner: Partner;
@@ -60,6 +61,7 @@
   async function apply() {
     if (!renamed || problem) return;
     const target = renamed;
+    if (target.isOnAniList && foundUser) sharedWatches.rememberPartnerId(target.name, foundUser.id);
     try {
       const failedCount = await sharedWatches.rewriteNotes(sharedWatches.renameRewrites(partner, target));
       if (!failedCount) toasts.success(`Toutes les notes disent maintenant ${target.isOnAniList ? '@' : ''}${target.name} !`);
@@ -70,10 +72,9 @@
     }
   }
 
-  function onKeydown(event: KeyboardEvent) {
-    if (event.key !== 'Enter' || !isOnAniList) return;
-    event.preventDefault();
-    void checkName();
+  function pickFollowed(user: SocialUser) {
+    foundUser = user;
+    checkedName = user.name;
   }
 </script>
 
@@ -89,25 +90,25 @@
       <label><input type="radio" bind:group={isOnAniList} value={true} /> Compte AniList</label>
       <label><input type="radio" bind:group={isOnAniList} value={false} /> Simple nom, hors AniList</label>
     </div>
-    <div class="name-line">
-      <input class="input" type="text" placeholder={isOnAniList ? 'Pseudo AniList' : 'Prénom ou surnom'} bind:value={name} onkeydown={onKeydown} />
-      {#if isOnAniList}
-        <button class="btn btn-secondary btn-sm" type="button" disabled={!typedName || isChecking || isChecked} onclick={checkName}>
-          {isChecking ? 'On cherche…' : 'Vérifier'}
-        </button>
+    {#if isOnAniList}
+      <FriendNameField bind:value={name} onpick={pickFollowed} onenter={checkName} />
+      {#if isChecked && foundUser}
+        <p class="found"><PartnerDot name={foundUser.name} avatarUrl={foundUser.avatar.medium} size={28} /> @{foundUser.name} <Icon name="check" size={14} /></p>
+      {:else if typedName}
+        <div class="check-line">
+          <span class="faint note">Pas choisi dans tes suivis ? Vérifie-le sur AniList avant de l’écrire.</span>
+          <button class="btn btn-secondary btn-sm" type="button" disabled={isChecking} onclick={checkName}>{isChecking ? 'On cherche…' : 'Vérifier'}</button>
+        </div>
       {/if}
-    </div>
-
-    {#if isOnAniList && isChecked && foundUser}
-      <p class="found"><PartnerDot name={foundUser.name} avatarUrl={foundUser.avatar.medium} size={28} /> @{foundUser.name} <Icon name="check" size={14} /></p>
-    {:else if isOnAniList && !isChecked && typedName}
-      <p class="faint note">Vérifie le pseudo : on ne l’écrit dans tes notes qu’une fois trouvé sur AniList.</p>
+    {:else}
+      <input class="input" type="text" placeholder="Prénom ou surnom" bind:value={name} />
     {/if}
     {#if problem && typedName}<p class="faint note">{problem}</p>{/if}
 
     <!-- Ce que coûte la mise à jour -->
     <p class="cost">
       {noteCount} note{noteCount > 1 ? 's' : ''} à réécrire · <strong>{formatRewriteTime(noteCount)}</strong>
+      <span class="faint pace">{rewritePaceNote()}</span>
     </p>
   {/if}
 
@@ -139,13 +140,12 @@
     gap: var(--space1);
   }
 
-  .name-line {
+  .check-line {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space2);
-  }
-
-  .name-line .input {
-    flex: 1;
+    margin-top: var(--space2);
   }
 
   .found {
@@ -165,5 +165,10 @@
   .cost {
     margin-top: var(--space4);
     color: var(--textSoft);
+  }
+
+  .pace {
+    display: block;
+    font-size: var(--fontSizeXs);
   }
 </style>

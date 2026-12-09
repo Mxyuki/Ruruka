@@ -260,10 +260,14 @@ const summariesQuery = `
   }
 `;
 
+/** Summaries of these media, one request per 50. */
 export async function fetchMediaSummaries(ids: number[]): Promise<MediaSummary[]> {
-  if (!ids.length) return [];
-  const { Page } = await gql<{ Page: { media: MediaSummary[] } }>(summariesQuery, { ids: ids.slice(0, 50) });
-  return Page.media;
+  const summaries: MediaSummary[] = [];
+  for (let start = 0; start < ids.length; start += 50) {
+    const { Page } = await gql<{ Page: { media: MediaSummary[] } }>(summariesQuery, { ids: ids.slice(start, start + 50) });
+    summaries.push(...Page.media);
+  }
+  return summaries;
 }
 
 const airingCacheMinutes = 15;

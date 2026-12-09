@@ -1,5 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { deleteListEntry, fetchListCollection, saveListEntry } from '../api/queries/list';
+import { deleteListEntry, fetchListCollection, saveListEntry, saveNotes, type NoteSave } from '../api/queries/list';
 import type { ListEntry, ListEntryChanges, MediaSummary, MediaType } from '../api/types';
 import { todayAsFuzzyDate } from '../lib/format';
 import { session } from './session.svelte';
@@ -99,10 +99,19 @@ class MediaListStore {
   }
 
   /** Saves the changes alone: unlike `save`, no status or date follows from them (for notes and custom lists). */
-  async saveAsIs(media: MediaSummary, changes: ListEntryChanges, priority: 'now' | 'background' = 'now'): Promise<ListEntry> {
-    const saved = await saveListEntry(media.id, changes, priority);
+  async saveAsIs(media: MediaSummary, changes: ListEntryChanges): Promise<ListEntry> {
+    const saved = await saveListEntry(media.id, changes);
     this.entries.set(media.id, saved);
     return saved;
+  }
+
+  /** Saves a batch of notes in one request (see `saveNotes`); the entries that failed come back as errors. */
+  async saveNotes(saves: NoteSave[]): Promise<(ListEntry | Error)[]> {
+    const results = await saveNotes(saves);
+    for (const result of results) {
+      if (!(result instanceof Error)) this.entries.set(result.mediaId, result);
+    }
+    return results;
   }
 
   async remove(entry: ListEntry): Promise<void> {

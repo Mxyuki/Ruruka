@@ -1,6 +1,7 @@
 import { cached, invalidate, minuteMs } from '../cache';
-import { gql, gqlBackground } from '../client';
-import type { ComparisonEntry, FuzzyDate, ListEntry, ListEntryChanges, MediaListStatus, MediaSummary, MediaType, PublicListEntry, ScoreFormat } from '../types';
+import { groupPartnersByCost } from '../../lib/partnerGroups';
+import { gql, gqlBatch } from '../client';
+import type { ComparisonEntry, FuzzyDate, ListEntry, ListEntryChanges, MediaListStatus, MediaType, PublicListEntry, ScoreFormat } from '../types';
 import { listEntryFields, mediaSummaryFields } from './fragments';
 
 const listCollectionQuery = `
@@ -117,11 +118,48 @@ const saveEntryMutation = `
   }
 `;
 
-/** Saves an entry; `priority: 'background'` waits its turn in the spaced-out queue, for bulk rewrites. */
-export async function saveListEntry(mediaId: number, changes: ListEntryChanges, priority: 'now' | 'background' = 'now'): Promise<ListEntry> {
-  const send = priority === 'background' ? gqlBackground : gql;
-  const { SaveMediaListEntry } = await send<{ SaveMediaListEntry: ListEntry }>(saveEntryMutation, { mediaId, ...changes });
+export async function saveListEntry(mediaId: number, changes: ListEntryChanges): Promise<ListEntry> {
+  const { SaveMediaListEntry } = await gql<{ SaveMediaListEntry: ListEntry }>(saveEntryMutation, { mediaId, ...changes });
   return SaveMediaListEntry;
+}
+
+/** A note rewrite of a bulk update: the note, and for some entries their custom lists or a first status. */
+export interface NoteSave {
+  mediaId: number;
+  notes: string;
+  customLists?: string[];
+  status?: MediaListStatus;
+  progress?: number;
+}
+
+/** How many entries one bulk save request carries. */
+export const notesPerRequest = 10;
+
+// <-- Plusieurs SaveMediaListEntry alias dans un seul envoi : AniList compte quand même une requête par note, mais l'aller-retour est unique -->
+function noteSaveMutation(count: number): string {
+  const indexes = [...Array(count).keys()];
+  const variables = indexes.map((index) => `$m${index}: Int, $n${index}: String, $c${index}: [String], $s${index}: MediaListStatus, $p${index}: Int`);
+  const fields = indexes.map(
+    (index) => `e${index}: SaveMediaListEntry(mediaId: $m${index}, notes: $n${index}, customLists: $c${index}, status: $s${index}, progress: $p${index}) { ${listEntryFields} }`,
+  );
+  return `mutation (${variables.join(', ')}) { ${fields.join(' ')} }`;
+}
+
+/**
+ * Saves up to `notesPerRequest` notes in one queued background request. Each result is the saved entry,
+ * or the error AniList gave for that one.
+ */
+export async function saveNotes(saves: NoteSave[]): Promise<(ListEntry | Error)[]> {
+  const variables: Record<string, unknown> = {};
+  saves.forEach((save, index) => {
+    variables[`m${index}`] = save.mediaId;
+    variables[`n${index}`] = save.notes;
+    if (save.customLists) variables[`c${index}`] = save.customLists;
+    if (save.status) variables[`s${index}`] = save.status;
+    if (save.progress !== undefined) variables[`p${index}`] = save.progress;
+  });
+  const { data, firstError } = await gqlBatch<Record<string, ListEntry | null>>(noteSaveMutation(saves.length), variables);
+  return saves.map((_, index) => data[`e${index}`] ?? new Error(firstError ?? 'AniList a refusé cette note.'));
 }
 
 const deleteEntryMutation = `
@@ -178,47 +216,119 @@ export function fetchListTraits(userId: number, type: MediaType, entryCount: num
 export type PartnerEntry = Pick<ListEntry, 'mediaId' | 'status' | 'progress' | 'score' | 'startedAt' | 'completedAt' | 'updatedAt'>;
 
 export interface PartnerList {
-  user: { id: number; name: string; avatar: { medium: string } };
+  /** Id and avatar are unknown when AniList shows none of their entries for these anime. */
+  user: { id: number | null; name: string; avatar: { medium: string } | null };
   entries: PartnerEntry[];
 }
 
-const partnerListQuery = `
-  query ($userName: String, $ids: [Int], $scoreFormat: ScoreFormat) {
-    User(name: $userName) { id name avatar { medium } }
-    Page(perPage: 50) {
-      mediaList(userName: $userName, type: ANIME, mediaId_in: $ids) {
-        mediaId
-        status
-        progress
-        score(format: $scoreFormat)
-        startedAt { year month day }
-        completedAt { year month day }
-        updatedAt
-      }
+/** Someone whose entries are wanted, with the anime they share with the viewer and their AniList id when known. */
+export interface PartnerRequest {
+  name: string;
+  mediaIds: number[];
+  userId: number | null;
+}
+
+const partnerEntryFields = `
+  mediaId
+  status
+  progress
+  score(format: $scoreFormat)
+  startedAt { year month day }
+  completedAt { year month day }
+  updatedAt
+  user { id name avatar { medium } }
+`;
+
+type PartnerRow = PartnerEntry & { user: { id: number; name: string; avatar: { medium: string } } };
+
+// <-- AniList rend au plus 50 entrées par page ; le profil vient avec chaque entrée, un champ User à part coûterait une requête de plus -->
+const entriesPerPage = 50;
+const maxGroupPages = 40;
+
+const byIdsQuery = `
+  query ($userIds: [Int], $mediaIds: [Int], $page: Int, $scoreFormat: ScoreFormat) {
+    Page(page: $page, perPage: ${entriesPerPage}) {
+      pageInfo { hasNextPage }
+      mediaList(userId_in: $userIds, mediaId_in: $mediaIds, type: ANIME) { ${partnerEntryFields} }
     }
   }
 `;
 
-// <-- AniList rend au plus 50 entrées par page : les identifiants partent par paquets de 50 -->
-const partnerIdsPerRequest = 50;
+const byNameQuery = `
+  query ($userName: String, $mediaIds: [Int], $scoreFormat: ScoreFormat) {
+    Page(perPage: ${entriesPerPage}) { mediaList(userName: $userName, type: ANIME, mediaId_in: $mediaIds) { ${partnerEntryFields} } }
+  }
+`;
 
-/** A user's entries among `mediaIds` (private ones are left out by AniList). Fails when no AniList user has this name. */
-export function fetchPartnerList(userName: string, mediaIds: number[], scoreFormat: ScoreFormat): Promise<PartnerList> {
-  const ids = [...mediaIds].sort((a, b) => a - b);
-  return cached(`partnerList:${userName.toLowerCase()}:${scoreFormat}:${ids.join(',')}`, 5 * minuteMs, async () => {
-    let user: PartnerList['user'] | null = null;
-    const entries: PartnerEntry[] = [];
-    for (let start = 0; start === 0 || start < ids.length; start += partnerIdsPerRequest) {
-      const result = await gql<{ User: PartnerList['user']; Page: { mediaList: PartnerEntry[] } }>(partnerListQuery, {
-        userName,
-        ids: ids.slice(start, start + partnerIdsPerRequest),
-        scoreFormat,
-      });
-      user = result.User;
-      entries.push(...result.Page.mediaList);
+interface Collected {
+  user: PartnerList['user'] | null;
+  entries: PartnerEntry[];
+  isFound: boolean;
+}
+
+function collect(collected: Collected, row: PartnerRow): void {
+  const { user, ...entry } = row;
+  collected.user = user;
+  collected.entries.push(entry);
+}
+
+// <-- Plusieurs personnes d'un coup (userId_in), regroupées seulement quand le pire cas ne coûte pas plus de pages -->
+async function collectByIds(requests: PartnerRequest[], collected: Collected[], indexes: number[], mediaIds: number[], scoreFormat: ScoreFormat): Promise<void> {
+  const indexById = new Map(indexes.map((index) => [requests[index]!.userId!, index]));
+  for (let page = 1; page <= maxGroupPages; page++) {
+    const { Page } = await gql<{ Page: { pageInfo: { hasNextPage: boolean }; mediaList: PartnerRow[] } }>(byIdsQuery, {
+      userIds: [...indexById.keys()],
+      mediaIds,
+      page,
+      scoreFormat,
+    });
+    for (const row of Page.mediaList) {
+      const index = indexById.get(row.user.id);
+      // <-- Le groupe ramène aussi les anime qu'une personne a vus sans le lecteur : on ne garde que les siens -->
+      if (index === undefined || !requests[index]!.mediaIds.includes(row.mediaId)) continue;
+      collect(collected[index]!, row);
     }
-    if (!user) throw new Error(`Aucun membre AniList ne s’appelle ${userName}.`);
-    return { user, entries };
+    if (!Page.pageInfo.hasNextPage) return;
+  }
+}
+
+async function collectByName(request: PartnerRequest, collected: Collected, scoreFormat: ScoreFormat): Promise<void> {
+  const ids = [...request.mediaIds].sort((a, b) => a - b);
+  for (let start = 0; start === 0 || start < ids.length; start += entriesPerPage) {
+    const { data } = await gqlBatch<{ Page: { mediaList: PartnerRow[] } | null }>(
+      byNameQuery,
+      { userName: request.name, mediaIds: ids.slice(start, start + entriesPerPage), scoreFormat },
+      'now',
+    );
+    // <-- AniList répond une erreur à la place de la page quand personne ne porte ce nom -->
+    if (!data.Page) {
+      collected.isFound = false;
+      return;
+    }
+    for (const row of data.Page.mediaList) collect(collected, row);
+  }
+}
+
+/**
+ * People's entries among the anime they share with the viewer. Those with a known id are asked by groups
+ * (see `groupPartnersByCost`), the others by name, one request per 50 anime. A name no AniList member has
+ * comes back as null; private entries are left out by AniList.
+ */
+export async function fetchPartnerLists(requests: PartnerRequest[], scoreFormat: ScoreFormat): Promise<(PartnerList | null)[]> {
+  const collected: Collected[] = requests.map(() => ({ user: null, entries: [], isFound: true }));
+  const withId = requests.map((request, index) => ({ request, index })).filter(({ request }) => request.userId !== null);
+  const groups = groupPartnersByCost(withId.map(({ request }) => request.mediaIds));
+  await Promise.all([
+    ...groups.map((group) => {
+      const indexes = group.indexes.map((position) => withId[position]!.index);
+      return collectByIds(requests, collected, indexes, group.mediaIds, scoreFormat);
+    }),
+    ...requests.map((request, index) => (request.userId === null ? collectByName(request, collected[index]!, scoreFormat) : Promise.resolve())),
+  ]);
+  return requests.map((request, index) => {
+    const { user, entries, isFound } = collected[index]!;
+    if (!isFound) return null;
+    return { user: user ?? { id: request.userId, name: request.name, avatar: null }, entries };
   });
 }
 
@@ -228,30 +338,30 @@ export interface NotedEntry {
   status: MediaListStatus;
   progress: number;
   notes: string;
-  media: MediaSummary;
 }
 
 export interface NotedList {
-  user: { name: string; avatar: { medium: string } };
+  user: { id: number; name: string; avatar: { medium: string } };
   entries: NotedEntry[];
 }
 
+// <-- Ni titre ni image : une grande liste reste légère, les titres manquants sont demandés à part -->
 const notedListQuery = `
   query ($userName: String) {
     MediaListCollection(userName: $userName, type: ANIME, forceSingleCompletedList: true) {
-      user { name avatar { medium } }
-      lists { entries { id mediaId status progress notes media { ${mediaSummaryFields} } } }
+      user { id name avatar { medium } }
+      lists { entries { id mediaId status progress notes } }
     }
   }
 `;
 
-/** A user's anime entries that have a note, in one request (private entries are left out by AniList). */
+/** A user's anime entries that have a note, in one light request (private entries are left out by AniList). */
 export async function fetchNotedList(userName: string): Promise<NotedList> {
   const { MediaListCollection } = await gql<{
     MediaListCollection: { user: NotedList['user']; lists: { entries: (Omit<NotedEntry, 'notes'> & { id: number; notes: string | null })[] }[] };
   }>(notedListQuery, { userName });
   const entries = uniqueEntries(MediaListCollection.lists)
     .filter((entry): entry is typeof entry & { notes: string } => Boolean(entry.notes?.trim()))
-    .map(({ mediaId, status, progress, notes, media }) => ({ mediaId, status, progress, notes, media }));
+    .map(({ mediaId, status, progress, notes }) => ({ mediaId, status, progress, notes }));
   return { user: MediaListCollection.user, entries };
 }

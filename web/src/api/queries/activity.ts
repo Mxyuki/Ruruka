@@ -269,15 +269,16 @@ export function fetchActivityHistory(userName: string): Promise<ActivityDay[]> {
   });
 }
 
-// <-- Une requête par paquet d'anime (un alias par anime) au lieu d'une par anime, pour ménager la limite AniList -->
-const lastWatchedAliasesPerRequest = 20;
+// <-- Une seule liste d'activités pour tous ces anime (mediaId_in), la plus récente d'abord : AniList compterait une requête par alias -->
+const lastWatchedPages = 3;
 const watchedStatus = /watched episode|rewatched|completed/i;
 
-const lastWatchedQuery = (mediaIds: number[]) => `
-  query ($userId: Int) {
-    ${mediaIds
-      .map((id) => `m${id}: Page(perPage: 5) { activities(userId: $userId, mediaId: ${id}, type: ANIME_LIST, sort: ID_DESC) { ... on ListActivity { createdAt status } } }`)
-      .join('\n')}
+const lastWatchedQuery = `
+  query ($userId: Int, $ids: [Int], $page: Int) {
+    Page(page: $page, perPage: 50) {
+      pageInfo { hasNextPage }
+      activities(userId: $userId, mediaId_in: $ids, type: ANIME_LIST, sort: ID_DESC) { ... on ListActivity { createdAt status media { id } } }
+    }
   }
 `;
 
@@ -286,13 +287,17 @@ export function fetchLastWatchedTimes(userId: number, mediaIds: number[]): Promi
   const ids = [...mediaIds].sort((a, b) => a - b);
   return cached(`lastWatched:${userId}:${ids.join(',')}`, 5 * minuteMs, async () => {
     const times = new Map<number, number>();
-    for (let start = 0; start < ids.length; start += lastWatchedAliasesPerRequest) {
-      const chunk = ids.slice(start, start + lastWatchedAliasesPerRequest);
-      const pages = await gql<Record<string, { activities: { createdAt?: number; status?: string }[] }>>(lastWatchedQuery(chunk), { userId });
-      for (const id of chunk) {
-        const watched = pages[`m${id}`]?.activities.find((activity) => watchedStatus.test(activity.status ?? ''));
-        if (watched?.createdAt) times.set(id, watched.createdAt);
+    for (let page = 1; page <= lastWatchedPages && times.size < ids.length; page++) {
+      const { Page } = await gql<{ Page: { pageInfo: { hasNextPage: boolean }; activities: { createdAt?: number; status?: string; media?: { id: number } }[] } }>(
+        lastWatchedQuery,
+        { userId, ids, page },
+      );
+      for (const activity of Page.activities) {
+        const mediaId = activity.media?.id;
+        if (!mediaId || times.has(mediaId) || !activity.createdAt || !watchedStatus.test(activity.status ?? '')) continue;
+        times.set(mediaId, activity.createdAt);
       }
+      if (!Page.pageInfo.hasNextPage) break;
     }
     return times;
   });

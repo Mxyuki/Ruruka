@@ -68,7 +68,7 @@ function partnerWatcher(mediaId: number, partner: Partner, listOf: (name: string
   if (!state || state.status === 'loading') return { ...base, avatarUrl: null, entry: null, absence: 'loading' };
   if (state.status === 'failed') return { ...base, avatarUrl: null, entry: null, absence: 'failed' };
   const found = state.list.entries.find((candidate) => candidate.mediaId === mediaId) ?? null;
-  return { ...base, name: state.list.user.name, avatarUrl: state.list.user.avatar.medium, entry: found, absence: found ? null : 'notListed' };
+  return { ...base, name: state.list.user.name, avatarUrl: state.list.user.avatar?.medium ?? null, entry: found, absence: found ? null : 'notListed' };
 }
 
 interface ScoreGap {

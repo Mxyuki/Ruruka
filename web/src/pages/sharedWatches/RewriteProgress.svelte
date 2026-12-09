@@ -1,6 +1,6 @@
 <script lang="ts">
   import { sharedWatches } from '../../state/sharedWatches.svelte';
-  import { formatRewriteTime } from './rewriteTime';
+  import { formatRewriteTime, rewritePaceNote } from './rewriteTime';
 
   const progress = $derived(sharedWatches.rewriteProgress);
 </script>
@@ -13,7 +13,7 @@
       <span class="counter">{progress.done} / {progress.total}</span> notes réécrites
       {#if progress.done < progress.total}<span class="faint">· encore {formatRewriteTime(progress.total - progress.done)}</span>{/if}
     </p>
-    <p class="faint hint">On ménage AniList : une note toutes les quelques secondes, pour ne pas se faire bloquer.</p>
+    <p class="faint hint">{rewritePaceNote()} Comme ça, AniList ne nous bloque pas.</p>
   </div>
 {/if}
 

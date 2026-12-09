@@ -38,7 +38,9 @@
   // <-- Une personne qui n'est plus notée nulle part ne filtre plus rien -->
   const personKeys = $derived(selectedKeys.filter((key) => people.some((person) => person.key === key)));
   const shownRows = $derived(sortRows(filterRows(rows, { status, personKeys, search }), sort, sharedWatches.lastWatched));
-  const idsKey = $derived(rows.map((row) => `${row.entry.mediaId}:${row.partners.map(partnerKey).join('+')}`).join(','));
+  const partnersKey = $derived(rows.map((row) => `${row.entry.mediaId}:${row.partners.map(partnerKey).join('+')}`).join(','));
+  const idsKey = $derived(rows.map((row) => row.entry.mediaId).join(','));
+  const isRewriting = $derived(sharedWatches.rewriteProgress !== null);
 
   // <-- Fiche d'une personne : dès qu'elle est seule dans le filtre « Avec » -->
   const sheet = $derived.by(() => {
@@ -50,12 +52,23 @@
     return { person, stats: statsWith(entries, partnerEntries, durations) };
   });
 
-  // <-- Les carnets des participants, les derniers épisodes et les durées se rechargent quand la liste ou les noms changent -->
+  // <-- Pendant une réécriture en série, rien n'est rechargé : une seule fois à la fin, pour ménager la limite AniList -->
   $effect(() => {
-    if (!idsKey) return;
+    if (!partnersKey || isRewriting) return;
+    untrack(() => void sharedWatches.loadPartnerLists());
+  });
+
+  // <-- Les derniers épisodes ne dépendent que des anime, pas des noms notés -->
+  $effect(() => {
+    if (!idsKey || isRewriting) return;
+    untrack(() => void sharedWatches.loadLastWatched());
+  });
+
+  // <-- Les durées ne servent qu'à la fiche d'une personne : demandées seulement quand une fiche s'ouvre -->
+  const isSheetShown = $derived(personKeys.length === 1);
+  $effect(() => {
+    if (!idsKey || isRewriting || !isSheetShown) return;
     untrack(() => {
-      void sharedWatches.loadPartnerLists();
-      void sharedWatches.loadLastWatched();
       fetchEpisodeDurations(rows.map((row) => row.entry.mediaId))
         .then((loaded) => (durations = loaded))
         .catch((error: unknown) => toasts.error(error, 'Impossible de connaître la durée des épisodes'));

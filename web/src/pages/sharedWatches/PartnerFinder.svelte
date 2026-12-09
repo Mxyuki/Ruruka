@@ -12,7 +12,7 @@
     chosen: Partner[];
     /** People already noted on the viewer's group watches, the most frequent first. */
     known: PersonChoice[];
-    onadd: (partner: Partner, avatarUrl: string | null) => void;
+    onadd: (partner: Partner, avatarUrl: string | null, userId?: number) => void;
   }
 
   let { chosen, known, onadd }: Props = $props();
@@ -83,7 +83,7 @@
   });
 
   function addUser(user: SocialUser) {
-    onadd({ name: user.name, isOnAniList: true }, user.avatar.medium);
+    onadd({ name: user.name, isOnAniList: true }, user.avatar.medium, user.id);
   }
 
   function addOffline() {

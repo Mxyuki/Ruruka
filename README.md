@@ -141,6 +141,8 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   compte AniList ? Mets-le à jour depuis sa fiche : toutes les notes suivent, avec le temps estimé
   et une barre de progression. « Croiser avec un ami » lit les notes d'un ami qui utilise aussi
   Ruruka et retrouve les anime où il t'a noté, avec les autres complices, pour compléter les tiennes.
+  Quand tu tapes un pseudo, tes suivis sont proposés d'abord pour viser la bonne personne. Ruruka
+  économise les requêtes AniList et, s'il atteint la limite, Mashutan affiche le temps d'attente.
 - **Des onglets.** Clic molette sur un anime, un personnage ou un profil : il s'ouvre dans un nouvel
   onglet en haut, sans quitter la page où tu étais. « Les autres » ferme tout sauf le premier, et
   Ctrl+Tab / Ctrl+W marchent aussi. Ctrl+clic ouvre toujours la page AniList.

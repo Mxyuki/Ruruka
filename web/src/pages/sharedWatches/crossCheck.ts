@@ -1,4 +1,4 @@
-import type { NotedList } from '../../api/queries/list';
+import type { NotedEntry, NotedList } from '../../api/queries/list';
 import type { ListEntry, MediaListStatus, MediaSummary } from '../../api/types';
 import { parseGroupWatchNote, partnerKey, type Partner } from '../../lib/groupWatchNote';
 import type { NoteRewrite } from '../../state/sharedWatches.svelte';
@@ -25,6 +25,16 @@ interface ViewerSide {
   viewerName: string;
   entryFor: (mediaId: number) => ListEntry | undefined;
   isGroupWatch: (mediaId: number) => boolean;
+  /** Title and cover: from the viewer's list, or fetched for the anime they don't have. */
+  mediaFor: (mediaId: number) => MediaSummary | undefined;
+}
+
+const viewerKeyOf = (viewerName: string) => partnerKey({ name: viewerName, isOnAniList: true });
+
+/** The friend's entries whose group watch line names the viewer. */
+export function entriesNamingViewer(list: NotedList, viewerName: string): NotedEntry[] {
+  const viewerKey = viewerKeyOf(viewerName);
+  return list.entries.filter((entry) => parseGroupWatchNote(entry.notes).partners.some((partner) => partnerKey(partner) === viewerKey));
 }
 
 export const friendAsPartner = (list: NotedList): Partner => ({ name: list.user.name, isOnAniList: true });
@@ -36,14 +46,15 @@ function situationOf(entry: ListEntry | undefined, isGroupWatch: boolean, hasFri
   return missingOthers.length ? 'othersMissing' : null;
 }
 
-/** The friend's anime whose group watch line names the viewer, and what the viewer's list lacks on each. */
-export function findSharedWatches(list: NotedList, { viewerName, entryFor, isGroupWatch }: ViewerSide): CrossCheckFind[] {
-  const viewerKey = partnerKey({ name: viewerName, isOnAniList: true });
+/** What the viewer's list lacks on each of the friend's entries naming them. */
+export function findSharedWatches(list: NotedList, namingEntries: NotedEntry[], { viewerName, entryFor, isGroupWatch, mediaFor }: ViewerSide): CrossCheckFind[] {
+  const viewerKey = viewerKeyOf(viewerName);
   const friendKey = partnerKey(friendAsPartner(list));
   const finds: CrossCheckFind[] = [];
-  for (const friendEntry of list.entries) {
+  for (const friendEntry of namingEntries) {
     const friendPartners = parseGroupWatchNote(friendEntry.notes).partners;
-    if (!friendPartners.some((partner) => partnerKey(partner) === viewerKey)) continue;
+    const media = mediaFor(friendEntry.mediaId);
+    if (!media) continue;
     const entry = entryFor(friendEntry.mediaId);
     const notedKeys = new Set(parseGroupWatchNote(entry?.notes ?? null).partners.map(partnerKey));
     const missingOthers = friendPartners.filter((partner) => {
@@ -52,7 +63,7 @@ export function findSharedWatches(list: NotedList, { viewerName, entryFor, isGro
     });
     const situation = situationOf(entry, isGroupWatch(friendEntry.mediaId), notedKeys.has(friendKey), missingOthers);
     if (!situation) continue;
-    finds.push({ media: friendEntry.media, situation, friendStatus: friendEntry.status, friendProgress: friendEntry.progress, missingOthers });
+    finds.push({ media, situation, friendStatus: friendEntry.status, friendProgress: friendEntry.progress, missingOthers });
   }
   return finds.sort((a, b) => a.media.title.userPreferred.localeCompare(b.media.title.userPreferred, 'fr'));
 }

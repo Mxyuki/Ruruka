@@ -9,6 +9,7 @@
   import TitleBar from './components/TitleBar.svelte';
   import TabBar from './components/tabs/TabBar.svelte';
   import TabPane from './components/tabs/TabPane.svelte';
+  import RateLimitNotice from './components/RateLimitNotice.svelte';
   import Toasts from './components/Toasts.svelte';
   import UpdateDialog from './components/UpdateDialog.svelte';
   import { fetchMediaSiteUrl } from './api/queries/media';
@@ -179,6 +180,7 @@
   {/key}
 {/if}
 <UpdateDialog />
+<RateLimitNotice />
 <Toasts />
 
 <style>

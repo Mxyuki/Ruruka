@@ -133,7 +133,7 @@ interface CharacterMediaEdge {
   node: MediaSummary & { startDate: { year: number | null } };
 }
 
-// <-- AniList sert 25 rôles par page au plus : on demande 5 pages par requête (alias p0…p4) pour ménager la limite de débit -->
+// <-- AniList sert 25 rôles par page au plus : 5 pages par envoi (alias p0…p4), comptées 5 requêtes par AniList mais en un seul aller-retour -->
 const pagesPerRequest = 5;
 // <-- Garde-fou pour les doubleurs aux centaines de rôles : 40 pages couvrent 1 000 rôles -->
 const maxCharacterPages = 40;
