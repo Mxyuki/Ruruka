@@ -342,7 +342,7 @@ internal sealed class MainForm : Form
             new StreamModule(stream),
             new DiscordModule(_presence),
             new ShellModule(this),
-            new WindowModule(this, () => _uiFinishedSignal.TrySetResult(), TakeMediaLink),
+            new WindowModule(this, () => _uiFinishedSignal.TrySetResult(), TakeMediaLink, Exit),
             new UpdateModule(new UpdateService(), QuitForUpdate),
             new MangaModule(new MangaSiteClient(_settings)),
         ];

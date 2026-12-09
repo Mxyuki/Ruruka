@@ -7,7 +7,7 @@
   import Section from '../../components/Section.svelte';
   import { sanitizeHtml } from '../../lib/html';
   import { orderSections } from '../../lib/mediaSections';
-  import type { RouteParams } from '../../lib/router.svelte';
+  import { currentTabPage, type RouteParams } from '../../lib/router.svelte';
   import { session } from '../../state/session.svelte';
   import ChaptersSection from './ChaptersSection.svelte';
   import CharactersSection from './CharactersSection.svelte';
@@ -24,6 +24,8 @@
 
   const id = $derived(Number(params.id));
   const details = $derived(fetchMedia(id).then(withInheritedBanner));
+  const tabPage = currentTabPage();
+  $effect(() => tabPage.describeWhenLoaded(details, (media) => ({ title: media.title.userPreferred, imageUrl: media.coverImage.medium })));
   // <-- Les notes des amis sont un bonus : la page s'affiche même si elles échouent -->
   const following = $derived(fetchFollowing(id).catch((): FollowingEntry[] => []));
   const sectionOrder = $derived(orderSections(session.settings?.mediaSectionOrder ?? []));

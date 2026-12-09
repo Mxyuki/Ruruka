@@ -8,11 +8,13 @@
   import MediaCard from '../../components/MediaCard.svelte';
   import Section from '../../components/Section.svelte';
   import { formatEnum, formatFuzzyDate } from '../../lib/format';
-  import type { RouteParams } from '../../lib/router.svelte';
+  import { currentTabPage, type RouteParams } from '../../lib/router.svelte';
   import { characterPath } from '../../lib/routes';
 
   let { params }: { params: RouteParams } = $props();
   const staff = $derived(fetchStaff(Number(params.id)));
+  const tabPage = currentTabPage();
+  $effect(() => tabPage.describeWhenLoaded(staff, (found) => ({ title: found.name.userPreferred, imageUrl: found.image.large })));
 
   type RoleSort = 'date' | 'favourites' | 'name';
 

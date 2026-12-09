@@ -268,3 +268,32 @@ export function fetchActivityHistory(userName: string): Promise<ActivityDay[]> {
     return User.stats.activityHistory ?? [];
   });
 }
+
+// <-- Une requête par paquet d'anime (un alias par anime) au lieu d'une par anime, pour ménager la limite AniList -->
+const lastWatchedAliasesPerRequest = 20;
+const watchedStatus = /watched episode|rewatched|completed/i;
+
+const lastWatchedQuery = (mediaIds: number[]) => `
+  query ($userId: Int) {
+    ${mediaIds
+      .map((id) => `m${id}: Page(perPage: 5) { activities(userId: $userId, mediaId: ${id}, type: ANIME_LIST, sort: ID_DESC) { ... on ListActivity { createdAt status } } }`)
+      .join('\n')}
+  }
+`;
+
+/** When the user last watched an episode of each anime, in Unix seconds; anime without such an activity are left out. */
+export function fetchLastWatchedTimes(userId: number, mediaIds: number[]): Promise<Map<number, number>> {
+  const ids = [...mediaIds].sort((a, b) => a - b);
+  return cached(`lastWatched:${userId}:${ids.join(',')}`, 5 * minuteMs, async () => {
+    const times = new Map<number, number>();
+    for (let start = 0; start < ids.length; start += lastWatchedAliasesPerRequest) {
+      const chunk = ids.slice(start, start + lastWatchedAliasesPerRequest);
+      const pages = await gql<Record<string, { activities: { createdAt?: number; status?: string }[] }>>(lastWatchedQuery(chunk), { userId });
+      for (const id of chunk) {
+        const watched = pages[`m${id}`]?.activities.find((activity) => watchedStatus.test(activity.status ?? ''));
+        if (watched?.createdAt) times.set(id, watched.createdAt);
+      }
+    }
+    return times;
+  });
+}

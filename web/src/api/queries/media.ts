@@ -363,3 +363,20 @@ export function fetchMediaSiteUrl(id: number): Promise<string> {
     return Media.siteUrl;
   });
 }
+
+const durationsQuery = `
+  query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids) { id duration } } }
+`;
+
+/** Episode length in minutes for each media; null when AniList doesn't know it. */
+export function fetchEpisodeDurations(ids: number[]): Promise<Map<number, number | null>> {
+  const sortedIds = [...ids].sort((a, b) => a - b);
+  return cached(`durations:${sortedIds.join(',')}`, 30 * minuteMs, async () => {
+    const durations = new Map<number, number | null>();
+    for (let start = 0; start < sortedIds.length; start += 50) {
+      const { Page } = await gql<{ Page: { media: { id: number; duration: number | null }[] } }>(durationsQuery, { ids: sortedIds.slice(start, start + 50) });
+      for (const media of Page.media) durations.set(media.id, media.duration);
+    }
+    return durations;
+  });
+}

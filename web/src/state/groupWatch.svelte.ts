@@ -7,6 +7,7 @@ import { liveAbout } from './liveAbout.svelte';
 import { mediaList } from './mediaList.svelte';
 import { playback } from './playback.svelte';
 import { session } from './session.svelte';
+import { sharedWatches } from './sharedWatches.svelte';
 import { SyncClock } from '../lib/syncClock';
 import { toasts } from './toasts.svelte';
 
@@ -278,7 +279,10 @@ class GroupWatch {
     on('player.userControl', (control) => this.sendControl(control));
     on('player.progress', (position) => this.share({ ...position, isWatched: this.isSharing(position) && (this.shared?.isWatched ?? false) }));
     on('player.watched', (episode) => {
-      if (this.shared && this.isSharing(episode)) this.share({ ...this.shared, isWatched: true });
+      if (!this.shared || !this.isSharing(episode)) return;
+      this.share({ ...this.shared, isWatched: true });
+      const media = playback.nowPlaying?.media.id === episode.mediaId ? playback.nowPlaying.media : mediaList.entryFor(episode.mediaId)?.media;
+      if (media) sharedWatches.rememberSessionPartners(media, this.companionNames());
     });
     on('player.closed', (episode) => {
       if (this.isSharing(episode)) this.share(null);
@@ -682,7 +686,9 @@ class GroupWatch {
 
     // <-- Seul un passage à « vu » observé en direct compte : arriver après coup ne coche pas l'épisode -->
     const isSameEpisode = previous?.mediaId === shared.mediaId && previous.episode === shared.episode;
-    if (shared.isWatched && !isRetained && isSameEpisode && !previous.isWatched) playback.recordRemoteWatched();
+    if (!shared.isWatched || isRetained || !isSameEpisode || previous.isWatched) return;
+    playback.recordRemoteWatched();
+    sharedWatches.rememberSessionPartners(media, this.companionNames());
   }
 
   // <-- L'hôte change d'épisode : ce PC suit tout seul avec son fichier ; le flux, lui, suit son propre fichier -->

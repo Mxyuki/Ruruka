@@ -1,14 +1,18 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { MediaSummary } from '../../api/types';
+  import type { ListEntry, MediaSummary } from '../../api/types';
   import Modal from '../../components/Modal.svelte';
   import NumberStepper from '../../components/NumberStepper.svelte';
   import type { CalendarEvent, CalendarEventAnime } from '../../lib/bridge';
   import { mediaList } from '../../state/mediaList.svelte';
+  import { sharedWatches } from '../../state/sharedWatches.svelte';
   import { toasts } from '../../state/toasts.svelte';
   import AnimePicker from './AnimePicker.svelte';
   import { calendar } from './calendar.svelte';
-  import { addDays, dateFromKey, episodesForOccurrence, formatEpisodes, formatShortDay, formatWeekday } from './calendarDates';
+  import { episodesForOccurrence, formatEpisodes } from './calendarDates';
+  import EventPartners from './EventPartners.svelte';
+  import GroupWatchPicks from './GroupWatchPicks.svelte';
+  import RepeatFields from './RepeatFields.svelte';
 
   interface Props {
     /** The event to change; null creates one on `date`. */
@@ -19,37 +23,37 @@
 
   let { event, date, onclose }: Props = $props();
 
-  const maxRepeatWeeks = 104;
-
   // <-- Le formulaire vit le temps d'une ouverture : on part des valeurs reçues -->
   const initial = untrack(() => event);
   let title = $state(initial?.title ?? '');
   let eventDate = $state(initial?.date ?? untrack(() => date));
   let time = $state(initial?.time ?? '');
   let notes = $state(initial?.notes ?? '');
-  let repeatWeeks = $state(initial?.repeatWeeks ?? 1);
+  let repeatCount = $state(initial?.repeatCount ?? 1);
+  let repeatEveryDays = $state(initial?.repeatEveryDays ?? 7);
   let anime = $state.raw<CalendarEventAnime | null>(initial?.anime ?? null);
+  let partners = $state<string[]>(initial?.partners ?? []);
   let isSaving = $state(false);
   let error = $state<string | null>(null);
 
-  const repeatSummary = $derived.by(() => {
-    if (!eventDate) return '';
-    const firstDay = dateFromKey(eventDate);
-    if (repeatWeeks === 1) return `Une seule fois, le ${formatShortDay(firstDay)}.`;
-    return `${repeatWeeks} fois, chaque ${formatWeekday(firstDay)}, jusqu'au ${formatShortDay(addDays(firstDay, (repeatWeeks - 1) * 7))}.`;
+  // <-- Le rythme s'arrête avec l'anime : on annonce la dernière séance qui a encore des épisodes -->
+  const paceSummary = $derived.by(() => {
+    const sessions = Array.from({ length: repeatCount }, (_, index) => index);
+    const firstRange = episodesForOccurrence(anime, 0);
+    const lastSession = sessions.findLast((index) => episodesForOccurrence(anime, index)) ?? 0;
+    const lastRange = episodesForOccurrence(anime, lastSession);
+    if (!firstRange || !lastRange) return '';
+    if (lastSession === 0) return `Séance 1 : ${formatEpisodes(firstRange)}.`;
+    const pace = `Séance 1 : ${formatEpisodes(firstRange)}. Séance ${lastSession + 1} : ${formatEpisodes(lastRange)}.`;
+    return lastSession < repeatCount - 1 ? `${pace} L’anime sera fini à ce moment-là.` : pace;
   });
 
-  // <-- Le rythme s'arrête avec l'anime : on annonce la dernière semaine qui a encore des épisodes -->
-  const paceSummary = $derived.by(() => {
-    const weeks = Array.from({ length: repeatWeeks }, (_, week) => week);
-    const firstRange = episodesForOccurrence(anime, 0);
-    const lastWeek = weeks.findLast((week) => episodesForOccurrence(anime, week)) ?? 0;
-    const lastRange = episodesForOccurrence(anime, lastWeek);
-    if (!firstRange || !lastRange) return '';
-    if (lastWeek === 0) return `Semaine 1 : ${formatEpisodes(firstRange)}.`;
-    const pace = `Semaine 1 : ${formatEpisodes(firstRange)}. Semaine ${lastWeek + 1} : ${formatEpisodes(lastRange)}.`;
-    return lastWeek < repeatWeeks - 1 ? `${pace} L’anime sera fini à ce moment-là.` : pace;
-  });
+  // <-- Un group watch apporte ses participants, notés dans sa note AniList -->
+  function attachGroupWatch(entry: ListEntry) {
+    attach(entry.media);
+    if (partners.length) return;
+    partners = sharedWatches.partnersOf(entry).map((partner) => (partner.isOnAniList ? `@${partner.name}` : partner.name));
+  }
 
   function attach(media: MediaSummary) {
     error = null;
@@ -88,8 +92,10 @@
         date: eventDate,
         time: time || null,
         notes: notes.trim(),
-        repeatWeeks,
+        repeatCount,
+        repeatEveryDays: repeatCount > 1 ? repeatEveryDays : 7,
         anime,
+        partners: partners.length ? partners : null,
       });
       toasts.success(initial ? 'Événement modifié !' : 'Événement noté dans le carnet !');
       onclose();
@@ -119,13 +125,7 @@
       </label>
     </div>
 
-    <div>
-      <span class="field-label">Nombre de semaines d'affilée</span>
-      <div class="inline">
-        <NumberStepper label="Nombre de semaines d'affilée" min={1} max={maxRepeatWeeks} value={repeatWeeks} onchange={(weeks) => (repeatWeeks = weeks)} />
-        <span class="hint">{repeatSummary}</span>
-      </div>
-    </div>
+    <RepeatFields {eventDate} bind:repeatCount bind:repeatEveryDays />
 
     <label>
       <span class="field-label">Notes</span>
@@ -146,14 +146,20 @@
             <NumberStepper label="À partir de l'épisode" min={1} max={anime.totalEpisodes} value={anime.firstEpisode} onchange={(firstEpisode) => changeAnime({ firstEpisode })} />
           </div>
           <div>
-            <span class="field-label">Épisodes par semaine</span>
-            <NumberStepper label="Épisodes par semaine" max={anime.totalEpisodes} value={anime.episodesPerSession} onchange={(episodesPerSession) => changeAnime({ episodesPerSession })} />
+            <span class="field-label">Épisodes par séance</span>
+            <NumberStepper label="Épisodes par séance" max={anime.totalEpisodes} value={anime.episodesPerSession} onchange={(episodesPerSession) => changeAnime({ episodesPerSession })} />
           </div>
         </div>
         <p class="hint">{paceSummary || 'Sans objectif d’épisodes : l’anime est juste rattaché à l’événement.'}</p>
       {:else}
+        <GroupWatchPicks onpick={attachGroupWatch} />
         <AnimePicker onpick={attach} />
       {/if}
+    </div>
+
+    <div>
+      <span class="field-label">Avec qui (facultatif)</span>
+      <EventPartners bind:partners />
     </div>
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -194,13 +200,6 @@
 
   .row > * {
     flex: 1 1 200px;
-  }
-
-  .inline {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space3);
   }
 
   .hint {

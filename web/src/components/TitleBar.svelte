@@ -16,7 +16,7 @@
   type WindowAction = 'window.close' | 'window.minimize' | 'window.toggleMaximize';
 
   const lights: { action: WindowAction; label: string; icon: IconName; color: string }[] = [
-    { action: 'window.close', label: 'Fermer', icon: 'close', color: 'var(--colorStrawberry)' },
+    { action: 'window.close', label: 'Fermer (Ctrl+clic : quitter Ruruka)', icon: 'close', color: 'var(--colorStrawberry)' },
     { action: 'window.minimize', label: 'Réduire', icon: 'minus', color: 'var(--colorStar)' },
     { action: 'window.toggleMaximize', label: 'Agrandir', icon: 'plus', color: 'var(--colorSky)' },
   ];
@@ -30,7 +30,7 @@
 
   let lastPressAt = 0;
 
-  function send(action: WindowAction | 'window.startDrag' | 'window.startResize') {
+  function send(action: WindowAction | 'window.quit' | 'window.startDrag' | 'window.startResize') {
     invoke(action).catch((error) => toasts.error(error, 'La fenêtre ne répond pas'));
   }
 
@@ -48,7 +48,7 @@
   <span class="grip" onmousedown={(event) => { event.stopPropagation(); send('window.startResize'); }} role="presentation"></span>
   <div class="lights">
     {#each lights as light (light.action)}
-      <button class="light" style:--light={light.color} type="button" aria-label={light.label} title={light.label} onclick={() => send(light.action)}>
+      <button class="light" style:--light={light.color} type="button" aria-label={light.label} title={light.label} onclick={(event) => send(light.action === 'window.close' && event.ctrlKey ? 'window.quit' : light.action)}>
         <Icon name={light.icon} size={9} />
       </button>
     {/each}

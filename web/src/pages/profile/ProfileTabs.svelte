@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { router } from '../../lib/router.svelte';
+  import { currentTabPage } from '../../lib/router.svelte';
   import { userPath, userSectionPath } from '../../lib/routes';
 
   interface Props {
@@ -8,6 +8,8 @@
   }
 
   let { name, avatar }: Props = $props();
+
+  const tabPage = currentTabPage();
 
   const tabs = $derived([
     { label: 'Profil', path: userPath(name) },
@@ -25,7 +27,7 @@
   </a>
   <div class="tabs">
     {#each tabs as tab (tab.path)}
-      {@const active = router.path.split('?')[0] === tab.path}
+      {@const active = tabPage.path.split('?')[0] === tab.path}
       <a class="chip" class:is-active={active} href="#{tab.path}" aria-current={active ? 'page' : undefined}>{tab.label}</a>
     {/each}
   </div>

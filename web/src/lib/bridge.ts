@@ -74,6 +74,12 @@ export interface Settings {
   playerScreenMode: PlayerScreenMode;
   /** The monitor of the "fixed" mode, by its Windows device name. */
   playerScreenName: string;
+  /** How many recently shown tabs stay loaded, besides the leftmost one and the shown one. */
+  loadedTabCount: number;
+  /** The AniList custom list whose anime count as group watches; empty when none is chosen. */
+  groupWatchListName: string;
+  /** A finished episode in a session remembers who watched it, for the group watch page to offer. */
+  areSessionPartnersRemembered: boolean;
 }
 
 export type ClipEngine = 'mpv' | 'ffmpeg';
@@ -237,9 +243,13 @@ export interface CalendarEvent {
   /** "hh:mm", or null for the whole day. */
   time: string | null;
   notes: string;
-  /** How many weeks in a row it happens, the first one included. */
-  repeatWeeks: number;
+  /** How many times it happens, the first day included. */
+  repeatCount: number;
+  /** Days between two occurrences; 7 for a weekly event. */
+  repeatEveryDays: number;
   anime: CalendarEventAnime | null;
+  /** The people of a group watch, written like the AniList note (« @Léa », « Maman »); null for none. */
+  partners: string[] | null;
 }
 
 export interface CalendarData {
@@ -312,6 +322,8 @@ interface BridgeApi {
   'window.minimize': [void, boolean];
   'window.toggleMaximize': [void, boolean];
   'window.close': [void, boolean];
+  /** Quits for real, even when the close button only hides the window to the notification area. */
+  'window.quit': [void, boolean];
   'window.startDrag': [void, boolean];
   'window.startResize': [void, boolean];
   /** Answers "window.closing": the app may now quit. */

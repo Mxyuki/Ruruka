@@ -16,6 +16,10 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
     private const int MaxCompareCacheMinutes = 120;
     private const int MaxClipPresets = 30;
     private const int MaxScreenNameLength = 64;
+    private const int MaxLoadedTabCount = 20;
+
+    // AniList caps custom list names at 50 characters.
+    private const int MaxCustomListNameLength = 50;
 
     public void Register(BridgeRouter router)
     {
@@ -61,6 +65,14 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
         if (patch.CompareCacheMinutes is < 0 or > MaxCompareCacheMinutes)
         {
             throw new BridgeException($"La mémoire des comparaisons va de 0 à {MaxCompareCacheMinutes} minutes.");
+        }
+        if (patch.LoadedTabCount is < 1 or > MaxLoadedTabCount)
+        {
+            throw new BridgeException($"Ruruka garde de 1 à {MaxLoadedTabCount} onglets en mémoire.");
+        }
+        if (patch.GroupWatchListName is { Length: > MaxCustomListNameLength })
+        {
+            throw new BridgeException("Ce nom de liste est trop long.");
         }
         if (patch.ProfileVideoVolumePercent is < 0 or > 100)
         {

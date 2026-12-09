@@ -1,35 +1,36 @@
 import type { Component } from 'svelte';
 import type { MediaType } from '../api/types';
-import type { RouteDefinition } from './router.svelte';
+import { matchRoute, type RouteDefinition } from './router.svelte';
 
 // <-- Chaque page reçoit `params` ; celles qui n'en ont pas besoin l'ignorent -->
 const page = (load: () => Promise<{ default: Component<never> }>) => load as RouteDefinition['load'];
 
 /** Pages load on first visit so startup only parses the shell and the current page. */
 export const routes: RouteDefinition[] = [
-  { pattern: '/', load: page(() => import('../pages/home/HomePage.svelte')) },
-  { pattern: '/list/:type', load: page(() => import('../pages/list/ListPage.svelte')) },
-  { pattern: '/calendar', load: page(() => import('../pages/calendar/CalendarPage.svelte')) },
-  { pattern: '/for-you', load: page(() => import('../pages/forYou/ForYouPage.svelte')) },
-  { pattern: '/media/:id', load: page(() => import('../pages/media/MediaPage.svelte')) },
-  { pattern: '/search/:type', load: page(() => import('../pages/search/SearchPage.svelte')) },
-  { pattern: '/people', load: page(() => import('../pages/people/PeoplePage.svelte')) },
-  { pattern: '/character/:id', load: page(() => import('../pages/character/CharacterPage.svelte')) },
-  { pattern: '/staff/:id', load: page(() => import('../pages/staff/StaffPage.svelte')) },
-  { pattern: '/studio/:id', load: page(() => import('../pages/studio/StudioPage.svelte')) },
-  { pattern: '/social', load: page(() => import('../pages/social/SocialPage.svelte')) },
-  { pattern: '/activity/:id', load: page(() => import('../pages/activity/ActivityPage.svelte')) },
-  { pattern: '/notifications', load: page(() => import('../pages/notifications/NotificationsPage.svelte')) },
-  { pattern: '/user/:name', load: page(() => import('../pages/profile/ProfilePage.svelte')) },
-  { pattern: '/user/:name/social', load: page(() => import('../pages/profile/UserSocialPage.svelte')) },
-  { pattern: '/user/:name/stats', load: page(() => import('../pages/profile/UserStatsPage.svelte')) },
-  { pattern: '/user/:name/reviews', load: page(() => import('../pages/profile/UserReviewsPage.svelte')) },
-  { pattern: '/user/:name/compare', load: page(() => import('../pages/compare/ComparePage.svelte')) },
-  { pattern: '/user/:name/list/:type', load: page(() => import('../pages/list/ListPage.svelte')) },
-  { pattern: '/about/edit', load: page(() => import('../pages/profile/AboutEditorPage.svelte')) },
-  { pattern: '/group-watch', load: page(() => import('../pages/groupWatch/GroupWatchPage.svelte')) },
-  { pattern: '/library', load: page(() => import('../pages/library/LibraryPage.svelte')) },
-  { pattern: '/settings', load: page(() => import('../pages/settings/SettingsPage.svelte')) },
+  { pattern: '/', load: page(() => import('../pages/home/HomePage.svelte')), title: () => 'Accueil' },
+  { pattern: '/list/:type', load: page(() => import('../pages/list/ListPage.svelte')), title: ({ type }) => (type === 'manga' ? 'Mes manga' : 'Mes anime') },
+  { pattern: '/calendar', load: page(() => import('../pages/calendar/CalendarPage.svelte')), title: () => 'Calendrier' },
+  { pattern: '/for-you', load: page(() => import('../pages/forYou/ForYouPage.svelte')), title: () => 'Pour toi' },
+  { pattern: '/media/:id', load: page(() => import('../pages/media/MediaPage.svelte')), title: () => 'Dossier' },
+  { pattern: '/search/:type', load: page(() => import('../pages/search/SearchPage.svelte')), title: () => 'Explorer' },
+  { pattern: '/people', load: page(() => import('../pages/people/PeoplePage.svelte')), title: () => 'Personnes' },
+  { pattern: '/character/:id', load: page(() => import('../pages/character/CharacterPage.svelte')), title: () => 'Personnage' },
+  { pattern: '/staff/:id', load: page(() => import('../pages/staff/StaffPage.svelte')), title: () => 'Staff' },
+  { pattern: '/studio/:id', load: page(() => import('../pages/studio/StudioPage.svelte')), title: () => 'Studio' },
+  { pattern: '/social', load: page(() => import('../pages/social/SocialPage.svelte')), title: () => 'Amis' },
+  { pattern: '/activity/:id', load: page(() => import('../pages/activity/ActivityPage.svelte')), title: () => 'Activité' },
+  { pattern: '/notifications', load: page(() => import('../pages/notifications/NotificationsPage.svelte')), title: () => 'Nouvelles' },
+  { pattern: '/user/:name', load: page(() => import('../pages/profile/ProfilePage.svelte')), title: ({ name = '' }) => name },
+  { pattern: '/user/:name/social', load: page(() => import('../pages/profile/UserSocialPage.svelte')), title: ({ name = '' }) => `${name} · amis` },
+  { pattern: '/user/:name/stats', load: page(() => import('../pages/profile/UserStatsPage.svelte')), title: ({ name = '' }) => `${name} · stats` },
+  { pattern: '/user/:name/reviews', load: page(() => import('../pages/profile/UserReviewsPage.svelte')), title: ({ name = '' }) => `${name} · critiques` },
+  { pattern: '/user/:name/compare', load: page(() => import('../pages/compare/ComparePage.svelte')), title: ({ name = '' }) => `Comparer avec ${name}` },
+  { pattern: '/user/:name/list/:type', load: page(() => import('../pages/list/ListPage.svelte')), title: ({ name = '', type }) => `${name} · ${type === 'manga' ? 'manga' : 'anime'}` },
+  { pattern: '/about/edit', load: page(() => import('../pages/profile/AboutEditorPage.svelte')), title: () => 'Ma bio' },
+  { pattern: '/shared-watches', load: page(() => import('../pages/sharedWatches/SharedWatchesPage.svelte')), title: () => 'Group watch' },
+  { pattern: '/group-watch', load: page(() => import('../pages/groupWatch/GroupWatchPage.svelte')), title: () => 'Séance' },
+  { pattern: '/library', load: page(() => import('../pages/library/LibraryPage.svelte')), title: () => 'Bibliothèque' },
+  { pattern: '/settings', load: page(() => import('../pages/settings/SettingsPage.svelte')), title: () => 'Réglages' },
 ];
 
 export const mediaPath = (id: number) => `/media/${id}`;
@@ -72,4 +73,10 @@ export function anilistUrlFor(path: string): string | null {
   if (section === 'stats') return `${anilistSite}/user/${id}/stats/anime/overview`;
   if (section === 'list') return `${anilistSite}/user/${id}/${listType === 'manga' ? 'mangalist' : 'animelist'}`;
   return `${anilistSite}/user/${id}`;
+}
+
+/** The label of a tab showing `path`, until its page names itself. */
+export function defaultTitleFor(path: string): string {
+  const match = matchRoute(routes, path);
+  return match ? match.route.title(match.params) || 'Page' : 'Page introuvable';
 }

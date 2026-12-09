@@ -9,11 +9,13 @@
   import MediaCard from '../../components/MediaCard.svelte';
   import Section from '../../components/Section.svelte';
   import { formatContentKind, formatEnum, formatFuzzyDate } from '../../lib/format';
-  import type { RouteParams } from '../../lib/router.svelte';
+  import { currentTabPage, type RouteParams } from '../../lib/router.svelte';
   import { staffPath } from '../../lib/routes';
 
   let { params }: { params: RouteParams } = $props();
   const character = $derived(fetchCharacter(Number(params.id)));
+  const tabPage = currentTabPage();
+  $effect(() => tabPage.describeWhenLoaded(character, (found) => ({ title: found.name.userPreferred, imageUrl: found.image.large })));
 
   interface Voice {
     voiceActor: NamedNode;

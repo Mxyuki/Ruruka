@@ -7,10 +7,12 @@
   import MediaCard from '../../components/MediaCard.svelte';
   import PageHeader from '../../components/PageHeader.svelte';
   import { formatEnum } from '../../lib/format';
-  import type { RouteParams } from '../../lib/router.svelte';
+  import { currentTabPage, type RouteParams } from '../../lib/router.svelte';
 
   let { params }: { params: RouteParams } = $props();
   const studio = $derived(fetchStudio(Number(params.id)));
+  const tabPage = currentTabPage();
+  $effect(() => tabPage.describeWhenLoaded(studio, (found) => ({ title: found.name })));
 </script>
 
 {#await studio}

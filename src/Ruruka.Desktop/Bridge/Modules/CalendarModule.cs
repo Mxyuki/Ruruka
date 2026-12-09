@@ -9,7 +9,12 @@ internal sealed class CalendarModule(CalendarStore calendar) : IBridgeModule
     private const int MaxTitleLength = 200;
     private const int MaxNotesLength = 4000;
     private const int MaxCoverUrlLength = 500;
-    private const int MaxRepeatWeeks = 104;
+    private const int MaxRepeatCount = 104;
+    private const int MaxRepeatEveryDays = 60;
+    private const int MaxPartners = 20;
+
+    // An AniList name is at most 20 characters, « @ » included here; free names are capped at 30 by the UI.
+    private const int MaxPartnerLength = 31;
     private const int MaxEpisode = 100_000;
 
     public void Register(BridgeRouter router)
@@ -60,9 +65,17 @@ internal sealed class CalendarModule(CalendarStore calendar) : IBridgeModule
         {
             throw new BridgeException("Heure invalide.");
         }
-        if (calendarEvent.RepeatWeeks is < 1 or > MaxRepeatWeeks)
+        if (calendarEvent.RepeatCount is < 1 or > MaxRepeatCount)
         {
-            throw new BridgeException($"Un événement se répète de 1 à {MaxRepeatWeeks} semaines.");
+            throw new BridgeException($"Un événement a lieu de 1 à {MaxRepeatCount} fois.");
+        }
+        if (calendarEvent.RepeatEveryDays is < 1 or > MaxRepeatEveryDays)
+        {
+            throw new BridgeException($"Un événement se répète tous les 1 à {MaxRepeatEveryDays} jours.");
+        }
+        if (calendarEvent.Partners is { } partners && (partners.Count > MaxPartners || partners.Any(name => string.IsNullOrWhiteSpace(name) || name.Length > MaxPartnerLength)))
+        {
+            throw new BridgeException("Participants invalides.");
         }
         if (calendarEvent.Anime is { } anime) Validate(anime);
     }

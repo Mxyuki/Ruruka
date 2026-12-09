@@ -5,7 +5,7 @@
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingState from '../../components/LoadingState.svelte';
   import PageHeader from '../../components/PageHeader.svelte';
-  import { back, router, type RouteParams } from '../../lib/router.svelte';
+  import { back, currentTabPage, type RouteParams } from '../../lib/router.svelte';
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
 
@@ -13,7 +13,7 @@
 
   let activity = $state<Activity | null>(null);
   let isLoading = $state(true);
-  const focusedReplyId = Number(router.query().get('reply')) || null;
+  const focusedReplyId = Number(currentTabPage().query().get('reply')) || null;
 
   onMount(async () => {
     try {

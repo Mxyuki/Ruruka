@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 namespace Ruruka.Desktop.Calendar;
 
 /// <summary>
@@ -13,8 +16,9 @@ public sealed record CalendarEventAnime(
     int EpisodesPerSession);
 
 /// <summary>
-/// A personal event. <see cref="Date"/> is the first day (yyyy-MM-dd) and <see cref="RepeatWeeks"/>
-/// how many weeks in a row it happens, that first week included.
+/// A personal event. <see cref="Date"/> is the first day (yyyy-MM-dd), <see cref="RepeatCount"/> how many times
+/// it happens (that first day included) and <see cref="RepeatEveryDays"/> the days between two of them.
+/// <see cref="Partners"/> are the people of a group watch, written like the AniList note (« @Léa », « Maman »).
 /// </summary>
 public sealed record CalendarEvent(
     string Id,
@@ -22,8 +26,10 @@ public sealed record CalendarEvent(
     string Date,
     string? Time,
     string Notes,
-    int RepeatWeeks,
-    CalendarEventAnime? Anime);
+    int RepeatCount,
+    CalendarEventAnime? Anime,
+    int RepeatEveryDays = 7,
+    IReadOnlyList<string>? Partners = null);
 
 /// <summary>Everything persisted in calendar.json.</summary>
 public sealed record CalendarData(IReadOnlyList<int> HiddenMediaIds, IReadOnlyList<CalendarEvent> Events)
@@ -41,7 +47,27 @@ public sealed class CalendarStore
     public CalendarStore(string path)
     {
         _path = path;
-        _data = JsonDefaults.ReadFile(path, CalendarData.Empty);
+        _data = Read(path);
+    }
+
+    // <-- Avant les répétitions en jours, le nombre de fois s'appelait repeatWeeks : on le renomme à la lecture -->
+    private static CalendarData Read(string path)
+    {
+        if (!File.Exists(path)) return CalendarData.Empty;
+        try
+        {
+            var root = JsonNode.Parse(File.ReadAllText(path));
+            foreach (var calendarEvent in root?["events"]?.AsArray() ?? [])
+            {
+                if (calendarEvent is not JsonObject fields || fields.ContainsKey("repeatCount")) continue;
+                if (fields.Remove("repeatWeeks", out var repeatWeeks)) fields["repeatCount"] = repeatWeeks;
+            }
+            return root?.Deserialize<CalendarData>(JsonDefaults.Options) ?? CalendarData.Empty;
+        }
+        catch (JsonException)
+        {
+            return CalendarData.Empty;
+        }
     }
 
     public CalendarData Current

@@ -12,7 +12,7 @@
   import FavouriteGrid from './FavouriteGrid.svelte';
   import { renderAniListMarkdown } from '../../lib/markdown';
   import { profileVideos } from './profileVideos';
-  import type { RouteParams } from '../../lib/router.svelte';
+  import { currentTabPage, type RouteParams } from '../../lib/router.svelte';
   import { aboutEditorPath, characterPath, staffPath, studioPath, userListPath, userSectionPath } from '../../lib/routes';
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
@@ -20,6 +20,8 @@
   let { params }: { params: RouteParams } = $props();
 
   const profile = $derived(fetchUserProfile(params.name ?? ''));
+  const tabPage = currentTabPage();
+  $effect(() => tabPage.describeWhenLoaded(profile, (user) => ({ title: user.name, imageUrl: user.avatar.medium })));
   const isViewer = $derived(session.viewer?.name === params.name);
   let isReordering = $state(false);
   let isFollowingOverride = $state<boolean | null>(null);

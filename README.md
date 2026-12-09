@@ -75,8 +75,8 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   regardes et le premier épisode de tes « À voir ». Au-delà des dates d'AniList, Ruruka estime les
   suivantes (en pointillés), sans fin pour les séries longues comme Conan, et par paliers (12, 18, 50
   puis 100 épisodes) quand le nombre d'épisodes n'est pas annoncé. Masque un anime pour
-  ne plus le voir, et ajoute tes propres événements, sur plusieurs semaines si tu veux, avec un
-  anime attaché et un rythme d'épisodes par semaine.
+  ne plus le voir, et ajoute tes propres événements, répétés tous les X jours si tu veux, avec un
+  anime attaché, un rythme d'épisodes par séance et les amis de ton group watch.
 - **Social** : l'activité de tes amis, les « j'aime » (survole le cœur pour voir qui a aimé), les
   réponses, la note à côté de chaque anime terminé, et qui te suit en retour. Modifie ou supprime
   tes propres messages avec « ⋯ », et cherche n'importe qui sur AniList depuis la page Amis.
@@ -130,12 +130,22 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   Leur liste et leur profil en direct suivent. Rien à configurer, aucun port à ouvrir. Le flux passe
   directement entre vos PC : vos adresses IP se voient, et certaines connexions le bloquent.
   L'hôte peut aussi laisser un ami mettre en pause et avancer pour tout le monde.
+- **Tes group watch.** Choisis une liste perso AniList : chacun de ses anime devient un group watch.
+  Note avec qui tu l'as vu (tes suivis, n'importe qui sur AniList, ou un nom pour quelqu'un qui n'y
+  est pas) : les noms s'écrivent au début de ta note AniList, ta note perso reste derrière. Pour
+  chaque group watch : les notes et dates de chacun, le nombre de jours pour le finir, le dernier
+  épisode vu, et un repère si un ami a oublié de mettre sa liste à jour. Choisis une personne pour
+  voir votre fiche : group watch faits ensemble, épisodes et temps passés, accord de notes. Après une
+  séance, Ruruka propose d'y noter les amis présents.
+- **Des onglets.** Clic molette sur un anime, un personnage ou un profil : il s'ouvre dans un nouvel
+  onglet en haut, sans quitter la page où tu étais. « Les autres » ferme tout sauf le premier, et
+  Ctrl+Tab / Ctrl+W marchent aussi. Ctrl+clic ouvre toujours la page AniList.
 - **Carnet de jour ou de nuit.** Thème clair, sombre, qui suit Windows, ou qui change selon
   l'heure (carnet de jour et carnet de nuit aux heures que tu choisis).
 - **Listes perso** : ajoute un anime à tes listes personnalisées depuis sa fiche, ou crées-en
   une nouvelle.
 - **Discrète** : la croix range Ruruka près de l'horloge, et le suivi de l'épisode continue
-  pendant que tu regardes.
+  pendant que tu regardes. Ctrl+clic sur la croix quitte vraiment.
 
 <a id="installer"></a>
 

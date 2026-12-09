@@ -62,16 +62,16 @@ export const formatEpisodes = ({ first, last }: EpisodeRange) => (first === last
 export interface EventOccurrence {
   event: CalendarEvent;
   date: Date;
-  /** 0 for the first week. */
+  /** 0 for the first time. */
   index: number;
 }
 
-/** The weeks of an event that fall between two days, both included. */
+/** The occurrences of an event that fall between two days, both included. */
 export function occurrencesBetween(event: CalendarEvent, firstDay: Date, lastDay: Date): EventOccurrence[] {
   const start = dateFromKey(event.date);
   const occurrences: EventOccurrence[] = [];
-  for (let index = 0; index < event.repeatWeeks; index++) {
-    const date = addDays(start, index * daysPerWeek);
+  for (let index = 0; index < event.repeatCount; index++) {
+    const date = addDays(start, index * event.repeatEveryDays);
     if (date > lastDay) break;
     if (date >= firstDay) occurrences.push({ event, date, index });
   }

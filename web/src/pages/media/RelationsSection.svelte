@@ -51,7 +51,7 @@
         <div class="board">
           <span class="yarn" aria-hidden="true"></span>
           {#each group.edges as edge, index (`${edge.node.id}:${edge.relationType}`)}
-            <a class="polaroid" href="#{mediaPath(edge.node.id)}" style:--tilt="{tiltFor(index)}deg">
+            <a class="polaroid" href="#{mediaPath(edge.node.id)}" title={edge.node.title.userPreferred} style:--tilt="{tiltFor(index)}deg">
               <svg class="pin" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 21 C5 15.5 2 12 2 8 C2 5 4.5 3 7 3 C9 3 11 4.2 12 6 C13 4.2 15 3 17 3 C19.5 3 22 5 22 8 C22 12 19 15.5 12 21Z" />
               </svg>

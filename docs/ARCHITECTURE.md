@@ -94,8 +94,8 @@ web/src/
   lib/                       helpers with no app state: bridge, router, routes, format, html, markdown, aboutTemplate, spoilers, searchSite, titleMatch, watchCode, filterPicks
   api/                       client.ts (fetch, throttle, errors), cache.ts, types.ts, anisongdb.ts (anime songs, not AniList), mangaSite.ts, watchRelay.ts (group watch relay)
     queries/                 GraphQL documents + typed fetchers, one file per domain
-  state/                     .svelte.ts stores: session (viewer + settings), mediaList, library, playback, liveAbout, groupWatch, updates, ffmpeg, toasts
-  components/                UI used by 2+ features (MediaCard, Modal, ScoreBadge…)
+  state/                     .svelte.ts stores: session (viewer + settings), mediaList, library, playback, liveAbout, groupWatch (live sessions), sharedWatches (group watch tracking), updates, ffmpeg, toasts
+  components/                UI used by 2+ features (MediaCard, Modal, ScoreBadge…); tabs/ holds the tab bar and the tab panes
   pages/<feature>/           a route's page and its private sections
 ```
 
@@ -124,7 +124,7 @@ Methods are typed in `web/src/lib/bridge.ts` (`BridgeApi`) and registered in
 | `auth.login` / `auth.setToken` / `auth.getToken` / `auth.logout` | AniList OAuth + token storage |
 | `library.scan` | Scan the library root, return folders + parsed episodes |
 | `library.getLinks` / `library.setLink` / `library.removeLink` | Folder ↔ media links |
-| `calendar.get` / `calendar.saveEvent` / `calendar.removeEvent` | Personal calendar events. `saveEvent` adds, or replaces the event with the same id |
+| `calendar.get` / `calendar.saveEvent` / `calendar.removeEvent` | Personal calendar events (`repeatCount` times, every `repeatEveryDays` days, optional anime and group watch `partners`). `saveEvent` adds, or replaces the event with the same id |
 | `calendar.hideMedia` / `calendar.showMedia` | Anime hidden from the calendar. `showMedia` takes several ids, for the automatic cleanup |
 | `player.detect` / `player.setPath` / `player.play` | Find or pick mpv, launch an episode with tracking |
 | `player.screens` | The monitors (Windows device name, number, size, primary, the one Ruruka is on), for the player window setting |
@@ -139,6 +139,7 @@ Methods are typed in `web/src/lib/bridge.ts` (`BridgeApi`) and registered in
 | `capture.discard` | Deletes the temporary frames when the workshop closes |
 | `stream.share` / `stream.stopSharing` | Host: share the file its player opened. The UI never sends a path |
 | `stream.play` / `stream.closeViewer` | Friend: open the local address fed by the UI and play it, or close it |
+| `window.quit` | Quits for real, like the tray's « Quitter », even when the close button hides to the tray (Ctrl+click on the title bar's close button) |
 | `window.takeMediaLink` | The anime of a waiting `ruruka://media/{id}` link, once; null otherwise. The UI asks at startup and on `window.mediaLinkOpened` |
 | `discord.setSession` | The session as Discord shows it: the host's code for invitations (null otherwise), the names of the others, and the episode a friend follows |
 | `discord.takeJoinCode` | The code of an invitation accepted on this PC, once; null otherwise. The UI asks once logged in and on `discord.joinRequested` |
@@ -173,9 +174,9 @@ Methods are typed in `web/src/lib/bridge.ts` (`BridgeApi`) and registered in
 | `window.closing` | `{}`. The app is really quitting; the UI answers with `window.readyToQuit` (the host waits 5 s at most) |
 
 The UI never navigates away from the app page. `MainForm` sends every outbound navigation
-and every `target="_blank"` link to the default browser. A middle click or Ctrl+click on an in-app link opens the
-matching anilist.co page instead (`App.svelte`, `anilistUrlFor` in `lib/routes.ts`; media pages ask
-AniList for their `siteUrl`), and the host never sends an app page to the browser.
+and every `target="_blank"` link to the default browser. `App.svelte` handles every in-app link itself: a click opens it in
+the current tab, a middle click in a new tab (see Tabs), and Ctrl+click (or Shift+click) opens the matching anilist.co page
+(`anilistUrlFor` in `lib/routes.ts`; media pages ask AniList for their `siteUrl`). The host never sends an app page to the browser.
 
 ## Key flows
 
@@ -240,7 +241,7 @@ and choosing « mpv » back at any time, which keeps ffmpeg on disk until « Sup
 
 **Activity graph.** `pages/profile/ActivityGraph.svelte` draws the last six months from `User.stats.activityHistory`, which is all AniList returns (its oldest day was about 6 months back for every account tried; a longer grid would show false empty days) (`fetchActivityHistory`), as weeks of seven days, Monday first. AniList dates each day at local midnight of an unstated timezone, so `activityGrid.ts` reads the civil date 12 hours later. Hover bubbles are CSS (`data-tip`), no script.
 
-**Settings page.** `SettingsPage` is a row of tabs, each one a component in `pages/settings/`: Général (account, theme, interface size, window and startup, updates), Lecture (player, episode arrows and next-episode card, player window place, watched thresholds), Capture et clips (capture and clip toggles, engine), Bibliothèque (anime folder, sites), Pages et profil (section order, calendar, comparison, profile videos). The shared card pieces are the `settings-*` classes in `pages/settings/settings.css`.
+**Settings page.** `SettingsPage` is a row of tabs, each one a component in `pages/settings/`: Général (account, theme, interface size, window and startup, updates), Lecture (player, episode arrows and next-episode card, player window place, watched thresholds), Capture et clips (capture and clip toggles, engine), Bibliothèque (anime folder, sites), Pages et profil (section order, tabs kept loaded, partners remembered from sessions, calendar, comparison, profile videos). The shared card pieces are the `settings-*` classes in `pages/settings/settings.css`.
 
 **Episode arrows and the next-episode card.** Only the bundled player draws them (`ruruka-osc.lua`). The UI decides what is on offer, because it knows which files exist: `playback.navigationFor` builds an `EpisodeNavigation` (previous, next, prompt episode, each null when absent) that rides on `player.play`, and the host turns it into `--script-opts=ruruka-previous=…,ruruka-next=…,ruruka-prompt=…` (an episode number or `no`). The script reads them with `mp.get_opt`, which is dynamic, so an episode loaded into the open window sets them again (`set_property script-opts`) and the script re-reads at each `file-loaded`. The arrows are bar buttons (`AppSettings.AreEpisodeArrowsShown`) plus the `<` and `>` keys from `input.conf`; they send `script-message ruruka-episode previous|next`, which mpv relays to IPC clients like the capture message, and the host emits `player.episodeRequested`; the UI plays that episode and drops any chain. The card (`AppSettings.IsNextEpisodePromptShown`) appears when `time-remaining` is 10 s or less, with a « Regarder » button and a close cross, and has no prompt while a chain of episodes is running (the first episodes of 7 to 9 chain by themselves): the UI only gives a prompt episode for the last one of a chain. It draws even when the bar is hidden, with the refresh timer running only while it is on screen. Settings changes apply from the next episode launched.
 
@@ -350,6 +351,10 @@ can neither read nor forge session messages.
 
 **Profile videos.** The `sanitizeHtml` output keeps AniList's silent looping `<video>`, as a GIF, wherever rich text appears. Only the profile about and its editor preview swap each one for `ProfileVideo.svelte` (`use:profileVideos`). It plays while on screen, so a video in a closed spoiler stays silent, and pauses off screen. Only one video has sound at a time. The volume, autoplay and sound settings are in `AppSettings`. WebView2 can refuse sound before the first interaction with the page, and the video then starts muted.
 
+**Group watch tracking.** `/shared-watches` (sidebar « Group watch »), distinct from the live sessions of « Séance ». The viewer picks one AniList custom list (`AppSettings.GroupWatchListName`, chosen on the page): every anime in it is a group watch (`state/sharedWatches.svelte.ts`). The people of a group watch live in the entry's AniList note, so they follow the account and others see them on the list: the note starts with `Vu avec : @Léa, Tom, Maman.`, `@` marking an AniList member, and the first period ends the line, so the viewer's own note follows it untouched (`lib/groupWatchNote.ts`; names can't hold `.`, `,` or `@`). Saving partners rewrites only that line through `mediaList.saveAsIs`, which skips the automatic status rules of `save`. For each AniList partner, `fetchPartnerList` reads their entries for the group watches they share (user and entries in one request per 50 anime, scores in the viewer's format; an unknown name fails and the row says so). The page shows per group watch the statuses, progress, scores, start and end dates, the days taken (both days counted) or since the start, a warning when a partner's AniList progress differs from the viewer's on an ongoing one, and the last watched episode, read from the viewer's list activities (`fetchLastWatchedTimes`, one aliased query per 20 anime). Filters by status, title and people (every chosen person must be on the group watch); with one person chosen, `PersonSheet` sums what was shared: counts, episodes, time (episodes × `duration` from `fetchEpisodeDurations`), first start, fastest and longest, mean scores, agreement and the biggest disagreement (`pages/sharedWatches/recap.ts`). The partner picker offers the people the viewer follows, then an AniList user search, or a free name with « pas sur AniList ».
+
+**Partners met in sessions.** When an episode counts as watched in a live session (the host's `player.watched` while sharing, or a friend seeing the host's episode turn watched live), `groupWatch` hands the others' AniList names to `sharedWatches.rememberSessionPartners`, unless `AppSettings.AreSessionPartnersRemembered` is off (Settings → Pages). Names already in the note are skipped. The suggestions are kept per account in `localStorage` (`lib/sessionPartners.ts`) and shown on the group watch page, with a sidebar badge; nothing is written until the viewer keeps them, which adds the ticked names to the note and the anime to the group watch list when it isn't in it. On the media page, the friends' score ring opens a card of their scores on hover (`FriendScores.svelte`), and a yellow film badge (`GroupWatchMark`) marks the friends noted on that anime, there and in the dashboard's friends card.
+
 **Group watch modes.** The host picks how friends watch (`HostState.mode`): `screen` (shared elsewhere, as above), `files` or `stream`.
 In the last two, `player.sync` goes out on the non-retained `sync` channel, and a friend who follows the host passes each point to
 `player.followHost`. `SyncCorrection` leaves a drift under 0.15 s alone, plays faster or slower in proportion to the drift (up to ±6 %) until 1.2 s, and seeks past that; the host
@@ -372,7 +377,7 @@ ones can't be removed. Links fail on some networks (both sides behind strict NAT
 **Calendar.** `/calendar` shows the current month and the months ahead; earlier months aren't offered. `pages/calendar/calendar.svelte.ts` keeps what's on screen; the dates come from `pages/calendar/airingForecast.ts`, a pure function. CURRENT and REPEATING entries show every episode, PLANNING entries only episode 1.
 Dates come from two queries, cached 15 minutes: `fetchAiringPlans` (one request per 50 media, up to 25 upcoming episodes each, plus `startDate`) and `fetchAiredEpisodes`, for the episodes already aired since three weeks before the first visible day. `Media.airingSchedule` can't be filtered by date, hence the second, paged query (6 pages at most). Sending `episode: null` makes AniList answer with no rows, so the variable must be left out.
 Past the last date AniList knows, the forecast adds one episode per cadence (the median gap between known episodes, 7 days by default) until the announced episode count. With no announced count it aims for the next likely size past the episodes already aired (12, 18, 50, then 100), and past 100 episodes it never stops, so long-running shows keep going while a seasonal anime doesn't fill the calendar for years. It counts in seconds, since Japanese broadcasts have no daylight saving time. A media with no schedule yet starts from an exact `startDate` at local noon, shown without an hour. Only RELEASING and NOT_YET_RELEASED media are forecast, so a hiatus shows nothing invented. Estimated dates are dashed and marked `~`. Day cells show the covers of the anime airing that day behind the labels, four at most (`AppSettings.CalendarCovers`: always, only with a single anime, or never). They use the `large` size, since `medium` blurs at the width of a cell. Labels stack from the bottom of the cell, the day's first one lowest. A new AniList date replaces the estimate on the next load, since nothing estimated is stored.
-Events are stored as one first day plus `repeatWeeks` (the first week included), and each week of a series is computed, so they're edited or deleted as a whole. An attached anime keeps its title, cover and episode count in the event, so a finished anime needs no request, and `episodesForOccurrence` turns `firstEpisode` + `episodesPerSession` into each week's episodes. Hidden anime leave the list on the next page load once AniList says they're finished or cancelled, or the viewer completed them.
+Events are stored as one first day plus `repeatCount` (the first time included) and `repeatEveryDays` (7 for a weekly event), and each occurrence is computed, so they're edited or deleted as a whole. Files written before day intervals existed call the count `repeatWeeks`; `CalendarStore` renames it on reading and the interval defaults to 7. An attached anime keeps its title, cover and episode count in the event, so a finished anime needs no request, and `episodesForOccurrence` turns `firstEpisode` + `episodesPerSession` into each session's episodes. The event dialog offers the ongoing and planned group watches first: picking one attaches the anime and copies its partners from the AniList note into `partners`, which stay editable and are shown in the day panel. Hidden anime leave the list on the next page load once AniList says they're finished or cancelled, or the viewer completed them.
 
 **Airing countdowns** are computed from `airingAt` at render time (`formatCountdown`), not from
 AniList's `timeUntilAiring` snapshot, and each visit to the home page reloads the anime list when an
@@ -411,11 +416,24 @@ three AniList pages to fill one page of results. Cards show the viewer's list st
 keeps chosen statuses and/or media not on the list: AniList filters `onList` itself, the statuses are
 checked against `state/mediaList` through `browseMedia`'s `keep` test, with the same page filling.
 
-**Going back.** `lib/router.svelte.ts` numbers each history entry (`history.state.depth`), so the
-title bar's « Retour » button (and the mouse back button) appear only when there is a page to go
-back to, and it remembers each entry's scroll offset. Explorer writes its filters and its last loaded
-page into its own address with `replaceQuery` (`pages/search/searchQuery.ts`); coming back reloads
-those pages from the API cache and restores the scroll offset.
+**Tabs.** `lib/router.svelte.ts` holds the tabs; each `Tab` keeps its own history (`entries`, `index`), so the
+title bar's « Retour » button and the mouse back and forward buttons move inside the shown tab only. The address bar
+follows the shown tab with `history.replaceState`, so the WebView's own history stays one entry long. A middle click
+on a link opens a tab at the end of the bar, behind the current one, named after the link (its `title`, short text and
+image) and loaded only once shown: a media page costs 3 or 4 requests, so ten tabs loading at once would pass AniList's
+rate limit, whose 429 answers lack CORS headers and reach the UI as a network error; the bar (`components/tabs/TabBar.svelte`) appears
+from two tabs, scrolls sideways past a readable width, lists every tab with a name filter from seven tabs on
+(`TabList.svelte`), closes one with its cross or a middle click, and « Les autres » keeps only the leftmost one.
+Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+W work while no modal dialog is open. Tabs are forgotten when the app quits.
+Each loaded tab is its own scrolling box (`TabPane.svelte`), kept mounted and hidden (`visibility: hidden`, `inert`)
+behind the shown one, so switching keeps the page, its filters and its scroll. Only the leftmost tab, the shown one and
+the `AppSettings.LoadedTabCount` most recently shown (5 by default, Settings → Pages) stay mounted; the others unmount
+and load again when shown. A page reaches its own tab entry with `currentTabPage()` (never the global router, which
+follows the shown tab): `query()`, `replaceQuery()`, `savedScroll()`, `scrollTo()`, `isShown` (a page that listens
+to the keyboard ignores it while hidden, like the manga reader) and `describeWhenLoaded()`, which names the tab after
+the anime, character, staff, studio or profile shown; other pages keep their route's `title`. Each entry remembers its
+scroll offset when left. Explorer writes its filters and its last loaded page into its own entry with `replaceQuery`
+(`pages/search/searchQuery.ts`); coming back reloads those pages from the API cache and restores the scroll offset.
 
 **Live library.** `library.scan` starts `LibraryWatcher` on the root (again after a change of root or a watch error). Windows raises
 the changes, so there is no polling. It listens to folder names and video file names only, never to writes, so a download in
@@ -483,7 +501,7 @@ full rows as fit around 12 (12 on 4 columns, 15 on 5), and balance the rows when
 |---|---|
 | Add a section to the media page | Component in `pages/media/` → an entry in `lib/mediaSections.ts` → a branch in `MediaPage.svelte` |
 | Show a new AniList field on the media page | Add the field to `api/queries/media.ts` → render it in the right `pages/media/*Section.svelte` |
-| Add a new page | `pages/<feature>/<Feature>Page.svelte` → add route in `lib/routes.ts` → sidebar link in `components/Sidebar.svelte` if top-level |
+| Add a new page | `pages/<feature>/<Feature>Page.svelte` → add route (with its tab `title`) in `lib/routes.ts` → sidebar link in `components/Sidebar.svelte` if top-level; a page about one thing names its tab with `currentTabPage().describeWhenLoaded` |
 | Add a new host capability | Service class in the right host folder → method in a `Bridge/Modules/*Module.cs` → type in `BridgeApi` (`lib/bridge.ts`) → table above |
 | Change list-editing behaviour | `state/mediaList.svelte.ts` (`statusChangesFor` holds the status rules) |
 | Change how episodes are detected in filenames | `Library/ReleaseNameParser.cs` + a test case in `ReleaseNameParserTests.cs` |
@@ -503,7 +521,7 @@ full rows as fit around 12 (12 on 4 columns, 15 on 5), and balance the rows when
 | Home: continue watching (ready-to-play first), random pick (watching / planning / any popular anime not completed), airing soon (watching, or planned when episode 1 airs), season trends linking to a filtered Explorer, friends' activity | ✅ |
 | Anime / manga list with status tabs, filter, sort, inline +1, airing anime grouped first, episodes out so far on airing anime | ✅ |
 | Media page (restructured header, relations, characters, staff, stats, friends, tags, trailer, recommendations) | ✅ |
-| Calendar: airing dates of watched anime (announced, then forecast), first episodes of planned anime, hidden anime, personal events repeating over several weeks with an attached anime and episode pace | ✅ |
+| Calendar: airing dates of watched anime (announced, then forecast), first episodes of planned anime, hidden anime, personal events repeating every few days with an attached anime, episode pace and group watch partners | ✅ |
 | List entry editor (status, progress, score, dates, repeat, notes, private) | ✅ |
 | Browse / search with filters, several genres / tags (required or excluded), minimum % per tag, list status labels and filter | ✅ |
 | Character, staff (every voiced character once, first appearance), studio pages | ✅ |
@@ -519,6 +537,8 @@ full rows as fit around 12 (12 on 4 columns, 15 on 5), and balance the rows when
 | Activity likes, replies (read, write, like), posting a status | ✅ |
 | Local library + mpv playback + auto-sync | ✅ |
 | Group watch: a code shared with friends; their list and live about follow the host's mpv | ✅ |
+| Group watch tracking: a custom list of group watches, partners in the AniList note, their scores and dates, days taken, per-person sheet, partners remembered from sessions | ✅ |
+| Tabs: middle click opens a page in a new tab, recent tabs stay loaded | ✅ |
 | Editing your own statuses, deleting your own activity (« ⋯ » menu), who liked on heart hover, scores on completions | ✅ |
 | Editing / deleting your own replies, activity subscriptions | 🔜 next: `api/queries/activity.ts` + `components/ActivityReplies.svelte` |
 | Comparing lists with another user: affinity, shared tastes, filtered leads both ways | ✅ |

@@ -41,7 +41,11 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
       signal: AbortSignal.timeout(requestTimeoutMs),
     }).catch((error: unknown) => {
       const isTimeout = error instanceof DOMException && error.name === 'TimeoutError';
-      throw new AniListError(isTimeout ? 'AniList took too long to answer.' : "Couldn't reach AniList.", 0);
+      // <-- Un refus pour trop de requêtes (429) arrive sans en-têtes CORS : WebView2 le bloque et on ne voit qu'une erreur réseau -->
+      throw new AniListError(
+        isTimeout ? 'AniList met trop de temps à répondre.' : 'AniList ne répond pas : hors ligne, ou trop de requêtes d’un coup. Réessaie dans une minute.',
+        0,
+      );
     });
 
     if (response.status === 429 && attempt < maxRateLimitRetries) {

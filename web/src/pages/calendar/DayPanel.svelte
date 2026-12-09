@@ -26,7 +26,11 @@
   }
 
   function eventDetails({ event, occurrence }: EventItem): string {
-    const details = [event.time, event.repeatWeeks > 1 && `semaine ${occurrence + 1} sur ${event.repeatWeeks}`];
+    const details = [
+      event.time,
+      event.repeatCount > 1 && `séance ${occurrence + 1} sur ${event.repeatCount}`,
+      event.partners?.length && `avec ${event.partners.map((name) => name.replace(/^@/, '')).join(', ')}`,
+    ];
     return details.filter(Boolean).join(' · ') || 'Ton événement';
   }
 </script>

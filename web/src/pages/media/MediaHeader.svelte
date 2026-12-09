@@ -3,6 +3,7 @@
   import ScoreRing from '../../components/ScoreRing.svelte';
   import { formatCountdown, formatEnum } from '../../lib/format';
   import { studioPath } from '../../lib/routes';
+  import FriendScores from './FriendScores.svelte';
   import MediaActions from './MediaActions.svelte';
 
   interface Props {
@@ -48,12 +49,6 @@
   }
 
   const friendScores = $derived(friends.filter((friend) => friend.score > 0));
-  const friendAverage = $derived(
-    friendScores.length ? Math.round(friendScores.reduce((sum, friend) => sum + friend.score, 0) / friendScores.length) : null,
-  );
-  const friendTooltip = $derived(
-    [...friendScores].sort((a, b) => b.score - a.score).map((friend) => `${friend.name} : ${friend.score}%`).join('\n'),
-  );
 
   // <-- La popularité n'a de sens que tous temps confondus ; les classements par année ou saison l'encombrent -->
   const rankings = $derived(
@@ -118,8 +113,8 @@
         {#if media.averageScore}
           <ScoreRing score={media.averageScore} label="Note moyenne" tooltip={media.meanScore ? `Moyenne exacte : ${media.meanScore}%` : undefined} />
         {/if}
-        {#if friendAverage}
-          <ScoreRing score={friendAverage} label="Tes amis · {friendScores.length}" tooltip={friendTooltip} />
+        {#if friendScores.length}
+          <FriendScores mediaId={media.id} scored={friendScores} />
         {/if}
         {#if rankings.length}
           <div class="rankings">

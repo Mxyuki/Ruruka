@@ -4,6 +4,7 @@
   import { groupWatch } from '../state/groupWatch.svelte';
   import { playback } from '../state/playback.svelte';
   import { session } from '../state/session.svelte';
+  import { sharedWatches } from '../state/sharedWatches.svelte';
   import Icon, { type IconName } from './Icon.svelte';
   import Kira from './Kira.svelte';
 
@@ -22,6 +23,7 @@
     { label: 'Explorer', path: '/search/anime', icon: 'search' },
     { label: 'Personnes', path: '/people', icon: 'user' },
     { label: 'Amis', path: '/social', icon: 'users' },
+    { label: 'Group watch', path: '/shared-watches', icon: 'film', badge: sharedWatches.suggestions.length || undefined },
     { label: 'Séance', path: '/group-watch', icon: 'cast', badge: groupWatch.role === 'hosting' ? groupWatch.friends.length : undefined },
     { label: 'Bibliothèque', path: '/library', icon: 'folder' },
     { label: 'Nouvelles', path: '/notifications', icon: 'bell', badge: session.viewer?.unreadNotificationCount },

@@ -58,6 +58,9 @@ public sealed class SettingsStore
         PlayerScreenMode = patch.PlayerScreenMode ?? settings.PlayerScreenMode,
         PlayerScreenName = patch.PlayerScreenName ?? settings.PlayerScreenName,
         PlayerVolumePercent = patch.PlayerVolumePercent ?? settings.PlayerVolumePercent,
+        LoadedTabCount = patch.LoadedTabCount ?? settings.LoadedTabCount,
+        GroupWatchListName = patch.GroupWatchListName ?? settings.GroupWatchListName,
+        AreSessionPartnersRemembered = patch.AreSessionPartnersRemembered ?? settings.AreSessionPartnersRemembered,
         ClipPresets = patch.ClipPresets?.Select(preset => preset with { IsBuiltIn = false }).ToList() ?? settings.ClipPresets,
     });
 

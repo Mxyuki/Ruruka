@@ -117,6 +117,15 @@ public sealed record AppSettings
     /// <summary>Server that hosts the anime song files listed by AnisongDB; empty hides the players.</summary>
     public string SongFileHostUrl { get; init; } = "";
 
+    /// <summary>How many recently shown tabs stay loaded, besides the leftmost one and the shown one.</summary>
+    public int LoadedTabCount { get; init; } = 5;
+
+    /// <summary>The AniList custom list whose anime count as group watches; empty when none is chosen.</summary>
+    public string GroupWatchListName { get; init; } = "";
+
+    /// <summary>A finished episode in a session remembers who watched it, for the group watch page to offer.</summary>
+    public bool AreSessionPartnersRemembered { get; init; } = true;
+
     public PublicSettings ToPublic() => new(
         AniListClientId,
         ProtectedToken is not null,
@@ -155,7 +164,10 @@ public sealed record AppSettings
         IsNextEpisodePromptShown,
         PlayerScreenMode,
         PlayerScreenName,
-        PlayerVolumePercent);
+        PlayerVolumePercent,
+        LoadedTabCount,
+        GroupWatchListName,
+        AreSessionPartnersRemembered);
 }
 
 /// <summary>The settings the UI may see: the token is reduced to whether one exists.</summary>
@@ -197,7 +209,10 @@ public sealed record PublicSettings(
     bool IsNextEpisodePromptShown,
     string PlayerScreenMode,
     string PlayerScreenName,
-    int PlayerVolumePercent);
+    int PlayerVolumePercent,
+    int LoadedTabCount,
+    string GroupWatchListName,
+    bool AreSessionPartnersRemembered);
 
 /// <summary>A partial update from the UI; null fields are left unchanged.</summary>
 public sealed record SettingsPatch
@@ -254,4 +269,10 @@ public sealed record SettingsPatch
     public string? PlayerScreenMode { get; init; }
     public string? PlayerScreenName { get; init; }
     public int? PlayerVolumePercent { get; init; }
+    public int? LoadedTabCount { get; init; }
+
+    /// <summary>An empty string forgets the group watch list.</summary>
+    public string? GroupWatchListName { get; init; }
+
+    public bool? AreSessionPartnersRemembered { get; init; }
 }

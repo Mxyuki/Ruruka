@@ -24,8 +24,8 @@
 
 <Modal open title="Supprimer « {event.title} » ?" {onclose}>
   <p>
-    {event.repeatWeeks > 1
-      ? `Ses ${event.repeatWeeks} semaines disparaissent du calendrier, avec ses notes.`
+    {event.repeatCount > 1
+      ? `Ses ${event.repeatCount} séances disparaissent du calendrier, avec ses notes.`
       : 'Il disparaît du calendrier, avec ses notes.'}
   </p>
 

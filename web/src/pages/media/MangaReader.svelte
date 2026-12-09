@@ -3,6 +3,7 @@
   import type { MediaSummary } from '../../api/types';
   import Icon from '../../components/Icon.svelte';
   import LoadingState from '../../components/LoadingState.svelte';
+  import { currentTabPage } from '../../lib/router.svelte';
   import { mediaList } from '../../state/mediaList.svelte';
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
@@ -20,6 +21,8 @@
   }
 
   let { media, groups, groupIndex, chapter, onchange, onclose }: Props = $props();
+
+  const tabPage = currentTabPage();
 
   // <-- Les deux pages suivantes se chargent en avance pour que tourner la page soit instantané -->
   const preloadCount = 2;
@@ -144,6 +147,7 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
+    if (!tabPage.isShown) return;
     if (event.key === 'Escape') onclose();
     if (event.target instanceof HTMLSelectElement) return;
     if (event.key === 'ArrowRight') goForward();

@@ -72,14 +72,16 @@ public sealed class CalendarStoreTests : IDisposable
     {
         var store = new CalendarStore(FilePath);
         var anime = new CalendarEventAnime(235, "Meitantei Conan", "https://img.example/conan.jpg", null, 7, 3);
-        store.SaveEvent(EventNamed("rythme", "Mon rythme") with { Anime = anime, RepeatWeeks = 4 });
+        store.SaveEvent(EventNamed("rythme", "Mon rythme") with { Anime = anime, RepeatCount = 4, RepeatEveryDays = 3, Partners = ["@Lea", "Maman"] });
         store.HideMedia(21);
 
         var reopened = new CalendarStore(FilePath);
 
         var saved = Assert.Single(reopened.Current.Events);
         Assert.Equal(anime, saved.Anime);
-        Assert.Equal(4, saved.RepeatWeeks);
+        Assert.Equal(4, saved.RepeatCount);
+        Assert.Equal(3, saved.RepeatEveryDays);
+        Assert.Equal(["@Lea", "Maman"], saved.Partners);
         Assert.Equal([21], reopened.Current.HiddenMediaIds);
     }
 
@@ -91,6 +93,20 @@ public sealed class CalendarStoreTests : IDisposable
         var store = new CalendarStore(FilePath);
 
         Assert.Empty(store.Current.Events);
+    }
+
+    [Fact]
+    public void OlderFile_KeepsItsWeeklyRepeats()
+    {
+        File.WriteAllText(FilePath, """
+            { "hiddenMediaIds": [], "events": [ { "id": "ancien", "title": "Ancien", "date": "2026-01-05", "time": null, "notes": "", "repeatWeeks": 6, "anime": null } ] }
+            """);
+
+        var saved = Assert.Single(new CalendarStore(FilePath).Current.Events);
+
+        Assert.Equal(6, saved.RepeatCount);
+        Assert.Equal(7, saved.RepeatEveryDays);
+        Assert.Null(saved.Partners);
     }
 
     private static CalendarEvent EventNamed(string id, string title) =>

@@ -3,7 +3,9 @@
   import Section from '../../components/Section.svelte';
   import { formatCompact, formatEnum, formatFuzzyDate, formatListStatus, statusColor } from '../../lib/format';
   import { studioPath, userPath } from '../../lib/routes';
+  import { sharedWatches } from '../../state/sharedWatches.svelte';
   import DashboardCard from './DashboardCard.svelte';
+  import GroupWatchMark from './GroupWatchMark.svelte';
 
   interface Props {
     media: MediaDetails;
@@ -23,6 +25,7 @@
   );
   const statusTotal = $derived(statuses.reduce((sum, bucket) => sum + bucket.amount, 0));
   const sortedFriends = $derived([...friends].sort((a, b) => b.score - a.score));
+  const partners = $derived(sharedWatches.aniListPartnersOf(media.id));
   const links = $derived([...media.externalLinks].sort((a, b) => Number(a.type !== 'STREAMING') - Number(b.type !== 'STREAMING')));
 
   const aired = $derived.by(() => {
@@ -97,7 +100,7 @@
               <a href="#{userPath(friend.name)}">
                 <img src={friend.avatar} alt="" loading="lazy" width="30" height="30" />
                 <span class="friend-info">
-                  <span class="friend-name">{friend.name}</span>
+                  <span class="friend-name">{friend.name}{#if partners.has(friend.name.toLowerCase())} <GroupWatchMark />{/if}</span>
                   <span class="faint">{friendStatus(friend)}</span>
                 </span>
                 {#if friend.score}

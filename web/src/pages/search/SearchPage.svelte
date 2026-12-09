@@ -10,7 +10,7 @@
   import PageHeader from '../../components/PageHeader.svelte';
   import { formatEnum } from '../../lib/format';
   import { fullRowCount, trackColumns } from '../../lib/gridColumns';
-  import { navigate, replaceQuery, router, type RouteParams } from '../../lib/router.svelte';
+  import { currentTabPage, navigate, type RouteParams } from '../../lib/router.svelte';
   import { mediaList } from '../../state/mediaList.svelte';
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
@@ -53,7 +53,8 @@
 
   const type: MediaType = $derived(params.type === 'manga' ? 'MANGA' : 'ANIME');
   // <-- Les filtres vivent dans l'adresse : revenir en arrière depuis un anime retrouve la même recherche -->
-  const initial = readSearchState(router.query());
+  const tabPage = currentTabPage();
+  const initial = readSearchState(tabPage.query());
 
   let search = $state(initial.search);
   let genrePicks = $state(initial.genrePicks);
@@ -140,12 +141,12 @@
 
   $effect(() => {
     const page = results.result?.pageInfo.currentPage ?? 1;
-    replaceQuery(writeSearchState({ search: debouncedSearch.trim(), genrePicks, tagPicks, year, season, format, status, sort, listChoices, page }));
+    tabPage.replaceQuery(writeSearchState({ search: debouncedSearch.trim(), genrePicks, tagPicks, year, season, format, status, sort, listChoices, page }));
   });
 
   // <-- Au retour sur Explorer, on recharge les pages déjà vues puis on reprend le défilement là où il était -->
   let pageToRestore = initial.page;
-  let scrollToRestore = router.savedScroll();
+  let scrollToRestore = tabPage.savedScroll();
 
   $effect(() => {
     const current = filters;
@@ -157,7 +158,7 @@
     results.search(current, keepTest, lastPage).then(async (isShown) => {
       if (!isShown || !scrollToRestore) return;
       await tick();
-      document.querySelector('main')?.scrollTo({ top: scrollToRestore });
+      tabPage.scrollTo(scrollToRestore);
       scrollToRestore = 0;
     });
   });

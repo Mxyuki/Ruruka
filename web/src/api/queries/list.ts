@@ -171,3 +171,51 @@ export function fetchListTraits(userId: number, type: MediaType, entryCount: num
     return traits;
   });
 }
+
+/** A group watch partner's entry for one of the viewer's group watches, score in the viewer's format. */
+export type PartnerEntry = Pick<ListEntry, 'mediaId' | 'status' | 'progress' | 'score' | 'startedAt' | 'completedAt' | 'updatedAt'>;
+
+export interface PartnerList {
+  user: { id: number; name: string; avatar: { medium: string } };
+  entries: PartnerEntry[];
+}
+
+const partnerListQuery = `
+  query ($userName: String, $ids: [Int], $scoreFormat: ScoreFormat) {
+    User(name: $userName) { id name avatar { medium } }
+    Page(perPage: 50) {
+      mediaList(userName: $userName, type: ANIME, mediaId_in: $ids) {
+        mediaId
+        status
+        progress
+        score(format: $scoreFormat)
+        startedAt { year month day }
+        completedAt { year month day }
+        updatedAt
+      }
+    }
+  }
+`;
+
+// <-- AniList rend au plus 50 entrées par page : les identifiants partent par paquets de 50 -->
+const partnerIdsPerRequest = 50;
+
+/** A user's entries among `mediaIds` (private ones are left out by AniList). Fails when no AniList user has this name. */
+export function fetchPartnerList(userName: string, mediaIds: number[], scoreFormat: ScoreFormat): Promise<PartnerList> {
+  const ids = [...mediaIds].sort((a, b) => a - b);
+  return cached(`partnerList:${userName.toLowerCase()}:${scoreFormat}:${ids.join(',')}`, 5 * minuteMs, async () => {
+    let user: PartnerList['user'] | null = null;
+    const entries: PartnerEntry[] = [];
+    for (let start = 0; start === 0 || start < ids.length; start += partnerIdsPerRequest) {
+      const result = await gql<{ User: PartnerList['user']; Page: { mediaList: PartnerEntry[] } }>(partnerListQuery, {
+        userName,
+        ids: ids.slice(start, start + partnerIdsPerRequest),
+        scoreFormat,
+      });
+      user = result.User;
+      entries.push(...result.Page.mediaList);
+    }
+    if (!user) throw new Error(`Aucun membre AniList ne s’appelle ${userName}.`);
+    return { user, entries };
+  });
+}
