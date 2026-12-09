@@ -1,6 +1,6 @@
 import { cached, invalidate, minuteMs } from '../cache';
-import { gql } from '../client';
-import type { ComparisonEntry, FuzzyDate, ListEntry, ListEntryChanges, MediaType, PublicListEntry, ScoreFormat } from '../types';
+import { gql, gqlBackground } from '../client';
+import type { ComparisonEntry, FuzzyDate, ListEntry, ListEntryChanges, MediaListStatus, MediaSummary, MediaType, PublicListEntry, ScoreFormat } from '../types';
 import { listEntryFields, mediaSummaryFields } from './fragments';
 
 const listCollectionQuery = `
@@ -117,8 +117,10 @@ const saveEntryMutation = `
   }
 `;
 
-export async function saveListEntry(mediaId: number, changes: ListEntryChanges): Promise<ListEntry> {
-  const { SaveMediaListEntry } = await gql<{ SaveMediaListEntry: ListEntry }>(saveEntryMutation, { mediaId, ...changes });
+/** Saves an entry; `priority: 'background'` waits its turn in the spaced-out queue, for bulk rewrites. */
+export async function saveListEntry(mediaId: number, changes: ListEntryChanges, priority: 'now' | 'background' = 'now'): Promise<ListEntry> {
+  const send = priority === 'background' ? gqlBackground : gql;
+  const { SaveMediaListEntry } = await send<{ SaveMediaListEntry: ListEntry }>(saveEntryMutation, { mediaId, ...changes });
   return SaveMediaListEntry;
 }
 
@@ -218,4 +220,38 @@ export function fetchPartnerList(userName: string, mediaIds: number[], scoreForm
     if (!user) throw new Error(`Aucun membre AniList ne s’appelle ${userName}.`);
     return { user, entries };
   });
+}
+
+/** An entry of someone else's anime list that carries a note. */
+export interface NotedEntry {
+  mediaId: number;
+  status: MediaListStatus;
+  progress: number;
+  notes: string;
+  media: MediaSummary;
+}
+
+export interface NotedList {
+  user: { name: string; avatar: { medium: string } };
+  entries: NotedEntry[];
+}
+
+const notedListQuery = `
+  query ($userName: String) {
+    MediaListCollection(userName: $userName, type: ANIME, forceSingleCompletedList: true) {
+      user { name avatar { medium } }
+      lists { entries { id mediaId status progress notes media { ${mediaSummaryFields} } } }
+    }
+  }
+`;
+
+/** A user's anime entries that have a note, in one request (private entries are left out by AniList). */
+export async function fetchNotedList(userName: string): Promise<NotedList> {
+  const { MediaListCollection } = await gql<{
+    MediaListCollection: { user: NotedList['user']; lists: { entries: (Omit<NotedEntry, 'notes'> & { id: number; notes: string | null })[] }[] };
+  }>(notedListQuery, { userName });
+  const entries = uniqueEntries(MediaListCollection.lists)
+    .filter((entry): entry is typeof entry & { notes: string } => Boolean(entry.notes?.trim()))
+    .map(({ mediaId, status, progress, notes, media }) => ({ mediaId, status, progress, notes, media }));
+  return { user: MediaListCollection.user, entries };
 }

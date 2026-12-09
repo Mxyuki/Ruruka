@@ -11,9 +11,11 @@
     partner: Partner;
     avatarUrl: string | null;
     stats: PersonStats;
+    onrename: () => void;
+    oncrosscheck: () => void;
   }
 
-  let { partner, avatarUrl, stats }: Props = $props();
+  let { partner, avatarUrl, stats, onrename, oncrosscheck }: Props = $props();
 
   const scale = $derived(scoreScales[session.scoreFormat]);
   // <-- Les moyennes gardent une décimale, sauf sur 100 où l'entier suffit -->
@@ -35,6 +37,17 @@
         </p>
       {:else}
         <p class="faint off">Pas sur AniList : ses notes et ses dates restent un mystère.</p>
+      {/if}
+    </div>
+    <!-- Mise à jour du nom et croisement des carnets -->
+    <div class="actions">
+      <button class="btn btn-secondary btn-sm" type="button" onclick={onrename}>
+        <Icon name="edit" size={13} /> {partner.isOnAniList ? 'Nouveau pseudo' : 'Relier à AniList'}
+      </button>
+      {#if partner.isOnAniList}
+        <button class="btn btn-secondary btn-sm" type="button" onclick={oncrosscheck}>
+          <Icon name="refresh" size={13} /> Croiser nos carnets
+        </button>
       {/if}
     </div>
   </header>
@@ -100,6 +113,16 @@
     align-items: center;
     gap: var(--space4);
     margin-bottom: var(--space4);
+  }
+
+  header > div:first-of-type {
+    flex: 1;
+  }
+
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space2);
   }
 
   h2 {

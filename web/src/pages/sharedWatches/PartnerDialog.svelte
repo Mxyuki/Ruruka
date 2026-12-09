@@ -8,6 +8,7 @@
   import { toasts } from '../../state/toasts.svelte';
   import PartnerDot from './PartnerDot.svelte';
   import PartnerFinder from './PartnerFinder.svelte';
+  import { peopleOf } from './watchList';
 
   interface Props {
     entry: ListEntry;
@@ -19,6 +20,12 @@
   // <-- On part des participants déjà notés : la fenêtre ne modifie la note qu'à l'enregistrement -->
   let partners = $state<Partner[]>(sharedWatches.partnersOf(untrack(() => entry)));
   let isSaving = $state(false);
+  const known = $derived(
+    peopleOf(
+      sharedWatches.entries.map((other) => ({ entry: other, partners: sharedWatches.partnersOf(other) })),
+      (partner) => sharedWatches.avatarOf(partner),
+    ),
+  );
   /** Avatars seen in the finder, for people whose AniList list isn't loaded yet. */
   let foundAvatars = $state<Record<string, string>>({});
 
@@ -60,7 +67,7 @@
     {/each}
   </div>
 
-  <PartnerFinder chosen={partners} onadd={add} />
+  <PartnerFinder chosen={partners} {known} onadd={add} />
 
   <p class="faint hint">Les noms s’écrivent au début de ta note AniList (« Vu avec : @Léa, Maman. »), ta note perso reste derrière.</p>
 

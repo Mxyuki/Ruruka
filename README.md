@@ -131,12 +131,16 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   directement entre vos PC : vos adresses IP se voient, et certaines connexions le bloquent.
   L'hôte peut aussi laisser un ami mettre en pause et avancer pour tout le monde.
 - **Tes group watch.** Choisis une liste perso AniList : chacun de ses anime devient un group watch.
-  Note avec qui tu l'as vu (tes suivis, n'importe qui sur AniList, ou un nom pour quelqu'un qui n'y
-  est pas) : les noms s'écrivent au début de ta note AniList, ta note perso reste derrière. Pour
+  Note avec qui tu l'as vu (tes complices habituels d'abord, tes suivis, n'importe qui sur AniList
+  si tu coches la case, ou un nom pour quelqu'un qui n'y est pas) : les noms s'écrivent au début de
+  ta note AniList, ta note perso reste derrière. Pour
   chaque group watch : les notes et dates de chacun, le nombre de jours pour le finir, le dernier
   épisode vu, et un repère si un ami a oublié de mettre sa liste à jour. Choisis une personne pour
   voir votre fiche : group watch faits ensemble, épisodes et temps passés, accord de notes. Après une
-  séance, Ruruka propose d'y noter les amis présents.
+  séance, Ruruka propose d'y noter les amis présents. Un ami a changé de pseudo, ou a enfin un
+  compte AniList ? Mets-le à jour depuis sa fiche : toutes les notes suivent, avec le temps estimé
+  et une barre de progression. « Croiser avec un ami » lit les notes d'un ami qui utilise aussi
+  Ruruka et retrouve les anime où il t'a noté, avec les autres complices, pour compléter les tiennes.
 - **Des onglets.** Clic molette sur un anime, un personnage ou un profil : il s'ouvre dans un nouvel
   onglet en haut, sans quitter la page où tu étais. « Les autres » ferme tout sauf le premier, et
   Ctrl+Tab / Ctrl+W marchent aussi. Ctrl+clic ouvre toujours la page AniList.

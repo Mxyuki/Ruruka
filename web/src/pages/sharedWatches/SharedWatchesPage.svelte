@@ -5,14 +5,17 @@
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingState from '../../components/LoadingState.svelte';
   import PageHeader from '../../components/PageHeader.svelte';
-  import { partnerKey } from '../../lib/groupWatchNote';
+  import Icon from '../../components/Icon.svelte';
+  import { partnerKey, type Partner } from '../../lib/groupWatchNote';
   import { mediaList } from '../../state/mediaList.svelte';
   import { session } from '../../state/session.svelte';
   import { sharedWatches } from '../../state/sharedWatches.svelte';
   import { toasts } from '../../state/toasts.svelte';
+  import CrossCheckDialog from './CrossCheckDialog.svelte';
   import ListChooser from './ListChooser.svelte';
   import PartnerDialog from './PartnerDialog.svelte';
   import PersonSheet from './PersonSheet.svelte';
+  import RenamePartnerDialog from './RenamePartnerDialog.svelte';
   import { statsWith, watchersOf } from './recap';
   import SessionSuggestions from './SessionSuggestions.svelte';
   import SharedWatchRow from './SharedWatchRow.svelte';
@@ -24,6 +27,9 @@
   let search = $state('');
   let selectedKeys = $state<string[]>([]);
   let editing = $state<ListEntry | null>(null);
+  let renaming = $state<Partner | null>(null);
+  /** The friend whose notes are crossed with the viewer's; an empty name asks for it. */
+  let crossCheckName = $state<string | null>(null);
   let durations = $state<Map<number, number | null>>(new Map());
 
   const viewer = $derived({ name: session.viewer?.name ?? 'Toi', avatarUrl: session.viewer?.avatar.medium ?? '' });
@@ -60,7 +66,12 @@
 <div class="page">
   <PageHeader title="Group watch" note="Les enquêtes menées à plusieurs : avec qui, en combien de temps, et qui a mis quelle note">
     {#snippet actions()}
-      {#if sharedWatches.hasList}<ListChooser isCompact />{/if}
+      {#if sharedWatches.hasList}
+        <button class="btn btn-secondary btn-sm" type="button" disabled={!mediaList.isLoaded('ANIME')} onclick={() => (crossCheckName = '')}>
+          <Icon name="users" size={14} /> Croiser avec un ami
+        </button>
+        <ListChooser isCompact />
+      {/if}
     {/snippet}
   </PageHeader>
 
@@ -84,7 +95,13 @@
     <WatchFilters {people} statusCounts={countByStatus(rows)} bind:selectedKeys bind:status bind:sort bind:search />
 
     {#if sheet}
-      <PersonSheet partner={sheet.person.partner} avatarUrl={sheet.person.avatarUrl} stats={sheet.stats} />
+      <PersonSheet
+        partner={sheet.person.partner}
+        avatarUrl={sheet.person.avatarUrl}
+        stats={sheet.stats}
+        onrename={() => (renaming = sheet.person.partner)}
+        oncrosscheck={() => (crossCheckName = sheet.person.partner.name)}
+      />
     {/if}
 
     <div class="rows">
@@ -104,6 +121,14 @@
 
 {#if editing}
   <PartnerDialog entry={editing} onclose={() => (editing = null)} />
+{/if}
+
+{#if renaming}
+  <RenamePartnerDialog partner={renaming} onclose={() => (renaming = null)} onrenamed={(renamed) => (selectedKeys = [partnerKey(renamed)])} />
+{/if}
+
+{#if crossCheckName !== null}
+  <CrossCheckDialog friendName={crossCheckName} onclose={() => (crossCheckName = null)} />
 {/if}
 
 <style>

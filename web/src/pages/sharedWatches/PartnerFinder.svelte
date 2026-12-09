@@ -5,27 +5,38 @@
   import { forbiddenNameCharacters, partnerKey, type Partner } from '../../lib/groupWatchNote';
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
+  import PartnerDot from './PartnerDot.svelte';
+  import type { PersonChoice } from './watchList';
 
   interface Props {
     chosen: Partner[];
+    /** People already noted on the viewer's group watches, the most frequent first. */
+    known: PersonChoice[];
     onadd: (partner: Partner, avatarUrl: string | null) => void;
   }
 
-  let { chosen, onadd }: Props = $props();
+  let { chosen, known, onadd }: Props = $props();
 
   const searchDelayMs = 400;
   const maxNameLength = 30;
   const maxFollowingShown = 60;
+  const maxKnownShown = 12;
 
   let query = $state('');
   let isOffAniList = $state(false);
+  let isSearchingEveryone = $state(false);
   let following = $state<SocialUser[]>([]);
   let found = $state<SocialUser[]>([]);
   let isSearching = $state(false);
 
   const chosenKeys = $derived(new Set(chosen.map(partnerKey)));
   const words = $derived(query.trim().toLowerCase());
-  const shownFollowing = $derived(following.filter((user) => user.name.toLowerCase().includes(words)).slice(0, maxFollowingShown));
+  const knownKeys = $derived(new Set(known.map((person) => person.key)));
+  const shownKnown = $derived(known.filter((person) => person.partner.name.toLowerCase().includes(words)).slice(0, maxKnownShown));
+  // <-- Les habitués sont déjà proposés au-dessus : la liste des suivis ne les répète pas -->
+  const shownFollowing = $derived(
+    following.filter((user) => user.name.toLowerCase().includes(words) && !knownKeys.has(`@${user.name.toLowerCase()}`)).slice(0, maxFollowingShown),
+  );
   const followingIds = $derived(new Set(following.map((user) => user.id)));
   const offlineName = $derived(query.trim());
   const offlineProblem = $derived.by(() => {
@@ -45,10 +56,10 @@
     }
   });
 
-  // <-- La recherche AniList attend une pause dans la frappe, pour ménager la limite de requêtes -->
+  // <-- La recherche sur tout AniList est à cocher et attend une pause dans la frappe, pour ménager la limite de requêtes -->
   $effect(() => {
     const search = words;
-    if (isOffAniList || search.length < 2) {
+    if (isOffAniList || !isSearchingEveryone || search.length < 2) {
       found = [];
       return;
     }
@@ -66,6 +77,11 @@
     return () => clearTimeout(timer);
   });
 
+  const emptyMessage = $derived.by(() => {
+    if (!isSearchingEveryone) return 'Personne de ce nom dans tes suivis. Coche « hors de mes suivis » pour chercher sur tout AniList.';
+    return words.length < 2 ? 'Tape au moins deux lettres pour chercher sur AniList.' : 'Personne de ce nom.';
+  });
+
   function addUser(user: SocialUser) {
     onadd({ name: user.name, isOnAniList: true }, user.avatar.medium);
   }
@@ -80,6 +96,7 @@
     if (event.key !== 'Enter') return;
     event.preventDefault();
     if (isOffAniList) addOffline();
+    else if (shownKnown[0]) onadd(shownKnown[0].partner, shownKnown[0].avatarUrl);
     else if (shownFollowing[0] ?? found[0]) addUser((shownFollowing[0] ?? found[0])!);
   }
 </script>
@@ -98,10 +115,36 @@
 <!-- Recherche d'un participant : suivis d'abord, puis tout AniList, ou un nom libre -->
 <div class="finder">
   <input class="input" type="search" placeholder={isOffAniList ? 'Son prénom ou surnom' : 'Pseudo AniList…'} bind:value={query} onkeydown={onKeydown} />
-  <label class="off-anilist">
-    <input type="checkbox" bind:checked={isOffAniList} />
-    Cette personne n’est pas sur AniList
-  </label>
+  <div class="options">
+    <label class="option">
+      <input type="checkbox" bind:checked={isSearchingEveryone} disabled={isOffAniList} />
+      Chercher aussi hors de mes suivis
+    </label>
+    <label class="option">
+      <input type="checkbox" bind:checked={isOffAniList} />
+      Cette personne n’est pas sur AniList
+    </label>
+  </div>
+
+  {#if shownKnown.length}
+    <!-- Les complices habituels, les plus fréquents d'abord -->
+    <div class="known">
+      <h3 class="field-label">Déjà en group watch avec toi</h3>
+      <ul>
+        {#each shownKnown as person (person.key)}
+          {@const isChosen = chosenKeys.has(person.key)}
+          <li>
+            <button class="person" class:is-chosen={isChosen} type="button" disabled={isChosen} onclick={() => onadd(person.partner, person.avatarUrl)}>
+              <PartnerDot name={person.partner.name} avatarUrl={person.avatarUrl} size={26} />
+              <span>{person.partner.isOnAniList ? person.partner.name : `${person.partner.name} (hors AniList)`}</span>
+              <small class="faint">×{person.count}</small>
+              <Icon name={isChosen ? 'check' : 'plus'} size={13} />
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
 
   {#if isOffAniList}
     <div class="offline">
@@ -125,8 +168,8 @@
         </ul>
       {:else if isSearching}
         <p class="faint note">On cherche sur AniList…</p>
-      {:else if !shownFollowing.length}
-        <p class="faint note">{words.length < 2 ? 'Tape au moins deux lettres pour chercher sur AniList.' : 'Personne de ce nom.'}</p>
+      {:else if !shownFollowing.length && !shownKnown.length}
+        <p class="faint note">{emptyMessage}</p>
       {/if}
     </div>
   {/if}
@@ -139,7 +182,13 @@
     gap: var(--space2);
   }
 
-  .off-anilist {
+  .options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space2) var(--space4);
+  }
+
+  .option {
     display: inline-flex;
     align-items: center;
     gap: var(--space2);
@@ -157,6 +206,11 @@
   .results {
     max-height: 300px;
     overflow-y: auto;
+  }
+
+  .person small {
+    font-family: var(--fontFile);
+    font-size: var(--fontSizeXs);
   }
 
   ul {

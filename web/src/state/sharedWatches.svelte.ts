@@ -1,8 +1,8 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { fetchLastWatchedTimes } from '../api/queries/activity';
 import { fetchPartnerList, type PartnerList } from '../api/queries/list';
-import type { ListEntry, MediaSummary } from '../api/types';
-import { parseGroupWatchNote, uniquePartners, writeGroupWatchNote, type Partner } from '../lib/groupWatchNote';
+import type { ListEntry, MediaListStatus, MediaSummary } from '../api/types';
+import { parseGroupWatchNote, partnerKey, uniquePartners, writeGroupWatchNote, type Partner } from '../lib/groupWatchNote';
 import { readSessionPartners, writeSessionPartners, type SessionPartners } from '../lib/sessionPartners';
 import { mediaList } from './mediaList.svelte';
 import { session } from './session.svelte';
@@ -13,6 +13,19 @@ export type PartnerListState =
   | { status: 'loading' }
   | { status: 'ready'; list: PartnerList }
   | { status: 'failed'; message: string };
+
+/** One note of a bulk update: the partners to write, from the ones noted at that moment. */
+export interface NoteRewrite {
+  media: MediaSummary;
+  partnersFrom: (noted: Partner[]) => Partner[];
+  /** Status and progress for an anime the viewer doesn't have in their list yet. */
+  newEntry?: { status: MediaListStatus; progress: number };
+}
+
+export interface RewriteProgress {
+  done: number;
+  total: number;
+}
 
 const isInList = (entry: ListEntry, listName: string) => Boolean(entry.customLists?.some((list) => list.enabled && list.name === listName));
 
@@ -29,6 +42,8 @@ class SharedWatchesStore {
   /** The chosen custom list still exists on AniList. */
   hasList = $derived(this.listName !== '' && session.customListNames('ANIME').includes(this.listName));
   entries = $derived(this.hasList ? mediaList.list('ANIME').filter((entry) => isInList(entry, this.listName)) : []);
+  /** The bulk note update running now, if any. */
+  rewriteProgress = $state<RewriteProgress | null>(null);
   private partnerLists = new SvelteMap<string, PartnerListState>();
 
   init(): void {
@@ -70,6 +85,49 @@ class SharedWatchesStore {
     const { personalNote } = parseGroupWatchNote(entry.notes);
     await mediaList.saveAsIs(entry.media, { notes: writeGroupWatchNote({ partners, personalNote }) });
     void this.loadPartnerLists();
+  }
+
+  /** The rewrites that put `to` in place of `from` on every group watch, for a new AniList name or a newly linked account. */
+  renameRewrites(from: Partner, to: Partner): NoteRewrite[] {
+    const fromKey = partnerKey(from);
+    return this.entries
+      .filter((entry) => this.partnersOf(entry).some((partner) => partnerKey(partner) === fromKey))
+      .map((entry) => ({ media: entry.media, partnersFrom: (noted) => noted.map((partner) => (partnerKey(partner) === fromKey ? to : partner)) }));
+  }
+
+  // <-- Réécriture en série par la file espacée : des dizaines de notes d'un coup dépasseraient la limite AniList -->
+  /** Rewrites the notes one by one, adding each anime to the group watch list when needed. Returns how many failed. */
+  async rewriteNotes(rewrites: NoteRewrite[]): Promise<number> {
+    if (this.rewriteProgress) throw new Error('Une mise à jour des notes est déjà en cours.');
+    this.rewriteProgress = { done: 0, total: rewrites.length };
+    let failedCount = 0;
+    let done = 0;
+    try {
+      for (const rewrite of rewrites) {
+        try {
+          await this.rewriteNote(rewrite);
+        } catch (error) {
+          failedCount++;
+          toasts.error(error, `Impossible de réécrire la note de ${rewrite.media.title.userPreferred}`);
+        }
+        this.rewriteProgress = { done: ++done, total: rewrites.length };
+      }
+    } finally {
+      this.rewriteProgress = null;
+      void this.loadPartnerLists();
+    }
+    return failedCount;
+  }
+
+  private async rewriteNote({ media, partnersFrom, newEntry }: NoteRewrite): Promise<void> {
+    const entry = mediaList.entryFor(media.id);
+    const { partners, personalNote } = parseGroupWatchNote(entry?.notes ?? null);
+    const notes = writeGroupWatchNote({ partners: partnersFrom(partners), personalNote });
+    const isListed = Boolean(entry && this.hasList && isInList(entry, this.listName));
+    if (entry && isListed && notes === (entry.notes ?? '')) return;
+    const customLists = this.hasList && !isListed ? [...(entry ? enabledLists(entry) : []), this.listName] : undefined;
+    const added = entry ? {} : (newEntry ?? { status: 'PLANNING' as const, progress: 0 });
+    await mediaList.saveAsIs(media, { ...added, notes, ...(customLists && { customLists }) }, 'background');
   }
 
   /** Loads the AniList entries of every AniList partner for the group watches they share with the viewer. */

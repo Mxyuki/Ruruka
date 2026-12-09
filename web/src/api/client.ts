@@ -65,6 +65,9 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
 
 let backgroundQueue: Promise<unknown> = Promise.resolve();
 
+/** Rough time, in milliseconds, for `requestCount` background requests: the spacing plus about a second of answer each. */
+export const estimateBackgroundMs = (requestCount: number) => requestCount * (backgroundIntervalMs + 1000);
+
 /** Like `gql`, but spaced out for bulk work such as library matching. */
 export function gqlBackground<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
   const request = backgroundQueue.then(() => gql<T>(query, variables));

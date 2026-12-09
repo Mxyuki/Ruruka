@@ -1,4 +1,4 @@
-import { gql } from '../client';
+import { AniListError, gql } from '../client';
 import { cached, minuteMs } from '../cache';
 
 export interface SocialUser {
@@ -50,4 +50,20 @@ export function searchUsers(search: string): Promise<SocialUser[]> {
     const { Page } = await gql<{ Page: { users: SocialUser[] } }>(userSearchQuery, { search });
     return Page.users;
   });
+}
+
+const userByNameQuery = `
+  query ($name: String) { User(name: $name) { id name avatar { medium } } }
+`;
+
+/** The AniList member with exactly this name (any case), or null when there is none. */
+export async function findUserByName(name: string): Promise<SocialUser | null> {
+  try {
+    const { User } = await gql<{ User: SocialUser | null }>(userByNameQuery, { name });
+    return User;
+  } catch (error) {
+    // <-- AniList répond « Not Found » (404) quand personne ne porte ce nom -->
+    if (error instanceof AniListError && error.status === 404) return null;
+    throw error;
+  }
 }

@@ -99,8 +99,8 @@ class MediaListStore {
   }
 
   /** Saves the changes alone: unlike `save`, no status or date follows from them (for notes and custom lists). */
-  async saveAsIs(media: MediaSummary, changes: ListEntryChanges): Promise<ListEntry> {
-    const saved = await saveListEntry(media.id, changes);
+  async saveAsIs(media: MediaSummary, changes: ListEntryChanges, priority: 'now' | 'background' = 'now'): Promise<ListEntry> {
+    const saved = await saveListEntry(media.id, changes, priority);
     this.entries.set(media.id, saved);
     return saved;
   }
