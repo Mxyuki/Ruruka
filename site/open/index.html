@@ -146,7 +146,7 @@
     // <-- Un navigateur ne dit jamais si un protocole est installé ni si on a accepté de l'ouvrir : seul le focus trahit Ruruka -->
     const noAnswerDelayMs = 2500;
     const rurukaTakeoverDelayMs = 4000;
-    const promptAnswerLimitMs = 8000;
+    const promptDelayMs = 300;
     const maxPathLength = 2048;
 
     const query = new URLSearchParams(location.search);
@@ -183,6 +183,7 @@
     function closePage() {
       clearTimeout(decisionTimer);
       message.textContent = 'Ruruka a pris le relais, tu peux fermer cet onglet.';
+      rurukaLink.textContent = 'Rouvrir dans Ruruka';
       window.close();
     }
 
@@ -204,31 +205,46 @@
       document.body.append(frame);
     }
 
-    // <-- Premier départ : Ruruka, ou la question du navigateur. Retour rapide sans nouveau départ : la question a été refusée -->
+    // <-- La question du navigateur prend le focus aussitôt ; Ruruka, lui, doit d'abord démarrer un programme -->
     let stage = 'searching';
-    let leftAt = 0;
+    let openedAt = 0;
     let decisionTimer = 0;
+
+    // <-- Ruruka a le focus : l'onglet a fini son travail et ne part plus jamais sur AniList -->
+    function handleRurukaFound() {
+      stage = 'found';
+      closePage();
+    }
 
     function handleLeave() {
       if (stage === 'answered') {
-        closePage();
+        handleRurukaFound();
         return;
       }
       if (stage !== 'searching') return;
       clearTimeout(decisionTimer);
-      stage = 'away';
-      leftAt = Date.now();
-    }
-
-    function handleReturn() {
-      if (stage !== 'away') return;
-      if (Date.now() - leftAt > promptAnswerLimitMs) {
-        closePage();
+      if (Date.now() - openedAt > promptDelayMs) {
+        handleRurukaFound();
         return;
       }
+      stage = 'asked';
+      message.textContent = 'Ton navigateur demande s’il peut ouvrir Ruruka…';
+    }
+
+    // <-- Retour après la question : sans Ruruka devant dans les secondes qui suivent, elle a été refusée -->
+    function handleReturn() {
+      if (stage !== 'asked') return;
       stage = 'answered';
       message.textContent = 'On attend que Ruruka s’ouvre…';
       decisionTimer = setTimeout(goToAniList, rurukaTakeoverDelayMs);
+    }
+
+    function tryRuruka() {
+      stage = 'searching';
+      openedAt = Date.now();
+      clearTimeout(decisionTimer);
+      decisionTimer = setTimeout(goToAniList, noAnswerDelayMs);
+      openRuruka();
     }
 
     function start() {
@@ -237,17 +253,12 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) handleLeave();
       });
-      decisionTimer = setTimeout(goToAniList, noAnswerDelayMs);
-      openRuruka();
+      tryRuruka();
     }
 
     rurukaLink.addEventListener('click', (event) => {
       event.preventDefault();
-      if (!appPath) return;
-      stage = 'searching';
-      clearTimeout(decisionTimer);
-      decisionTimer = setTimeout(goToAniList, noAnswerDelayMs);
-      openRuruka();
+      if (appPath) tryRuruka();
     });
 
     // <-- Une page chargée sans le focus perdrait le seul signal : on attend que le navigateur passe devant -->
