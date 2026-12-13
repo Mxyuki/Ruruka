@@ -328,8 +328,8 @@ interface BridgeApi {
   'window.startResize': [void, boolean];
   /** Answers "window.closing": the app may now quit. */
   'window.readyToQuit': [void, boolean];
-  /** The anime of a ruruka:// link waiting for the UI, once; null otherwise. */
-  'window.takeMediaLink': [void, number | null];
+  /** The in-app path of a waiting ruruka:// link, once; the UI checks it against its own pages. */
+  'window.takeLink': [void, string | null];
   'ffmpeg.status': [void, FfmpegStatus];
   /** Downloads and checks ffmpeg; progress arrives as `ffmpeg.progress`. */
   'ffmpeg.install': [void, boolean];
@@ -370,8 +370,8 @@ export interface BridgeEvents {
   'ffmpeg.progress': { ratio: number };
   /** The app is really quitting (not hiding to the tray); answer with "window.readyToQuit" within 5 s. */
   'window.closing': Record<string, never>;
-  /** A ruruka:// link reached the running app: collect it with "window.takeMediaLink". */
-  'window.mediaLinkOpened': Record<string, never>;
+  /** A ruruka:// link reached the running app: collect it with "window.takeLink". */
+  'window.linkOpened': Record<string, never>;
   /** An invitation was accepted on this PC: collect it with "discord.takeJoinCode". */
   'discord.joinRequested': Record<string, never>;
   /** Host side: someone asked to join from Discord; ignoring it lets the request expire. */

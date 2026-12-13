@@ -24,14 +24,14 @@
     {/if}
     {#if canStream}
       <button class={canUseOwnFile ? 'btn btn-secondary' : 'btn btn-primary'} type="button" onclick={() => watchStream.requestStream()}>
-        Demander le flux
+        {groupWatch.hasStreamAccess ? 'Reprendre le flux' : 'Demander le flux'}
       </button>
     {/if}
   </div>
 {/if}
 
 {#if watchStream.linkStatus === 'waiting'}
-  <p class="muted">Demande envoyée, on attend l’accord de l’hôte…</p>
+  <p class="muted">{groupWatch.hasStreamAccess ? 'L’hôte t’a ouvert son flux, on s’y branche…' : 'Demande envoyée, on attend l’accord de l’hôte…'}</p>
 {:else if watchStream.linkStatus === 'connecting'}
   <p class="muted">Connexion directe en cours…</p>
 {/if}

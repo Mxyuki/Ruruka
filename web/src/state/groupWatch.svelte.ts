@@ -2,6 +2,7 @@ import { fetchMediaSummaries } from '../api/queries/media';
 import type { MediaSummary } from '../api/types';
 import { joinRelayRoom, type RelayMessage, type RelayRoom } from '../api/watchRelay';
 import { invoke, on, type BridgeEvents, type SessionEpisode } from '../lib/bridge';
+import { groupWatchPath } from '../lib/routes';
 import { createWatchCode, normalizeWatchCode } from '../lib/watchCode';
 import { liveAbout } from './liveAbout.svelte';
 import { mediaList } from './mediaList.svelte';
@@ -91,6 +92,8 @@ interface HostState {
   stream: StreamedFile | null;
   /** Friends allowed to pause and seek for everyone. */
   controllerIds: string[];
+  /** Friends let into the stream ahead of time: their Ruruka asks for it alone and the host's admits them; empty from older hosts. */
+  streamAllowedIds: string[];
   /** Who is in the session besides the host; empty from a host on an older version. */
   members: Friend[];
 }
@@ -123,6 +126,7 @@ export interface RemoteSession {
   mode: WatchMode;
   stream: StreamedFile | null;
   controllerIds: string[];
+  streamAllowedIds: string[];
   members: Friend[];
 }
 
@@ -151,14 +155,25 @@ function asMembers(value: unknown): Friend[] {
   });
 }
 
+const asIds = (value: unknown): string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
+
 function asHostState(value: unknown): HostState | null {
   if (!isRecord(value)) return null;
-  const { status, hostName, connectionId, shared, mode, stream, controllerIds, members } = value;
+  const { status, hostName, connectionId, shared, mode, stream, controllerIds, streamAllowedIds, members } = value;
   if (status !== 'playing' && status !== 'idle' && status !== 'lost' && status !== 'ended') return null;
   if (typeof hostName !== 'string' || typeof connectionId !== 'string') return null;
   const knownMode: WatchMode = mode === 'files' || mode === 'stream' ? mode : 'screen';
-  const knownControllerIds = Array.isArray(controllerIds) ? controllerIds.filter((id): id is string => typeof id === 'string') : [];
-  return { status, hostName, connectionId, shared: asSharedEpisode(shared), mode: knownMode, stream: asStreamedFile(stream), controllerIds: knownControllerIds, members: asMembers(members) };
+  return {
+    status,
+    hostName,
+    connectionId,
+    shared: asSharedEpisode(shared),
+    mode: knownMode,
+    stream: asStreamedFile(stream),
+    controllerIds: asIds(controllerIds),
+    streamAllowedIds: asIds(streamAllowedIds),
+    members: asMembers(members),
+  };
 }
 
 function asControlMessage(value: unknown): ControlMessage | null {
@@ -225,6 +240,8 @@ class GroupWatch {
   syncOffsetSeconds = $state(0);
   /** Host side: friends allowed to pause and seek for everyone. */
   controllerIds = $state<string[]>([]);
+  /** Host side: friends who get the stream without asking. */
+  streamAllowedIds = $state<string[]>([]);
 
   /** Host side: the stream's file, which changes with each episode. */
   streamedFile: StreamedFile | null = null;
@@ -250,6 +267,23 @@ class GroupWatch {
   /** Friend side: the host lets this PC pause and seek for everyone. */
   get canControl(): boolean {
     return this.remote?.controllerIds.includes(this.friendId) ?? false;
+  }
+
+  /** Friend side: the host lets this PC into the stream without asking. */
+  get hasStreamAccess(): boolean {
+    return this.remote?.streamAllowedIds.includes(this.friendId) ?? false;
+  }
+
+  /** Host side: whether a friend gets the stream without asking. */
+  isStreamAllowed(friendId: string): boolean {
+    return this.streamAllowedIds.includes(friendId);
+  }
+
+  /** Host side: lets a friend into the stream ahead of time, or takes it back. */
+  setStreamAllowed(friendId: string, isAllowed: boolean): void {
+    const others = this.streamAllowedIds.filter((id) => id !== friendId);
+    this.streamAllowedIds = isAllowed ? [...others, friendId] : others;
+    void this.publishHostState();
   }
 
   /** Host side: whether a friend may pause and seek for everyone. */
@@ -505,6 +539,7 @@ class GroupWatch {
     this.streamedFile = null;
     this.syncOffsetSeconds = 0;
     this.controllerIds = [];
+    this.streamAllowedIds = [];
     this.updateDiscordSession();
     this.ignoreHostUntil = 0;
   }
@@ -604,6 +639,7 @@ class GroupWatch {
       mode: this.mode,
       stream: this.streamedFile,
       controllerIds: this.controllerIds,
+      streamAllowedIds: this.streamAllowedIds,
       members: this.friends,
     };
   }
@@ -640,9 +676,10 @@ class GroupWatch {
       this.friends = others;
       this.announceFriends();
       if (this.isController(notice.friendId)) this.setController(notice.friendId, false);
+      if (this.isStreamAllowed(notice.friendId)) this.setStreamAllowed(notice.friendId, false);
       return;
     }
-    if (isNew) toasts.show(`${notice.name} a rejoint la séance !`, 'info');
+    if (isNew) toasts.show(`${notice.name} a rejoint la séance !`, 'info', undefined, groupWatchPath);
     this.friends = [...others, { friendId: notice.friendId, name: notice.name }];
     this.announceFriends();
   }
@@ -669,7 +706,7 @@ class GroupWatch {
     }
     const previous = this.remote?.shared;
     if (state.status !== 'playing' || !state.shared) {
-      this.remote = { hostName: state.hostName, status: state.status, shared: null, mode: state.mode, stream: state.stream, controllerIds: state.controllerIds, members: state.members };
+      this.remote = { hostName: state.hostName, status: state.status, shared: null, mode: state.mode, stream: state.stream, controllerIds: state.controllerIds, streamAllowedIds: state.streamAllowedIds, members: state.members };
       this.updateDiscordSession();
       this.stopFollowing();
       return;
@@ -678,7 +715,7 @@ class GroupWatch {
     const shared = state.shared;
     const media = previous?.mediaId === shared.mediaId ? previous.media : await mediaFor(shared.mediaId);
     if (this.role !== 'joined') return;
-    this.remote = { hostName: state.hostName, status: state.status, shared: { ...shared, media }, mode: state.mode, stream: state.stream, controllerIds: state.controllerIds, members: state.members };
+    this.remote = { hostName: state.hostName, status: state.status, shared: { ...shared, media }, mode: state.mode, stream: state.stream, controllerIds: state.controllerIds, streamAllowedIds: state.streamAllowedIds, members: state.members };
     this.updateDiscordSession();
     await this.followNextEpisode(previous, media);
     if (!playback.followRemote(media, shared.episode)) return;

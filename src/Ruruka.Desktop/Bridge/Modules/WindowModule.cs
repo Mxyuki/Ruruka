@@ -4,9 +4,9 @@ namespace Ruruka.Desktop.Bridge.Modules;
 
 /// <summary>The buttons and drag area of the title bar drawn by the UI, the quit handshake and opened links.</summary>
 /// <param name="onReadyToQuit">Called once the UI has finished its work after "window.closing".</param>
-/// <param name="takeMediaLink">The anime of a ruruka:// link waiting for the UI, once.</param>
+/// <param name="takeLink">The in-app path of a ruruka:// link waiting for the UI, once.</param>
 /// <param name="quit">Really quits the app, even when the close button hides it to the notification area.</param>
-internal sealed class WindowModule(Form window, Action onReadyToQuit, Func<int?> takeMediaLink, Action quit) : IBridgeModule
+internal sealed class WindowModule(Form window, Action onReadyToQuit, Func<string?> takeLink, Action quit) : IBridgeModule
 {
     public void Register(BridgeRouter router)
     {
@@ -21,7 +21,7 @@ internal sealed class WindowModule(Form window, Action onReadyToQuit, Func<int?>
             onReadyToQuit();
             return Task.FromResult(true);
         });
-        router.Register("window.takeMediaLink", () => Task.FromResult(takeMediaLink()));
+        router.Register("window.takeLink", () => Task.FromResult(takeLink()));
     }
 
     private void ToggleMaximize() =>

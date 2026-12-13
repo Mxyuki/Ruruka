@@ -11,8 +11,12 @@
 
 {#if !groupWatch.shared}
   <p class="muted">Lance un épisode depuis tes dossiers : le flux démarre avec lui.</p>
-{:else if !watchStream.viewers.length}
-  <p class="muted">Tes amis peuvent demander le flux depuis leur séance. Tu accepteras chacun d’eux ici.</p>
+{/if}
+{#if !watchStream.viewers.length}
+  <p class="muted">
+    Ouvre le flux à un ami dans la liste ci-dessus, même avant de lancer quoi que ce soit : son Ruruka le recevra tout seul. Les autres
+    peuvent le demander depuis leur séance.
+  </p>
 {/if}
 
 {#if watchStream.viewers.length}
@@ -21,9 +25,9 @@
       <li>
         <span><strong>{viewer.name}</strong> · {statusLabels[viewer.status]}</span>
         {#if viewer.status === 'waiting'}
-          <button class="btn btn-secondary btn-sm" type="button" onclick={() => watchStream.admit(viewer.friendId)}>Accepter</button>
+          <button class="btn btn-secondary btn-sm" type="button" onclick={() => watchStream.allow(viewer.friendId, true)}>Accepter</button>
         {/if}
-        <button class="btn btn-ghost btn-sm" type="button" onclick={() => watchStream.dropViewer(viewer.friendId)}>
+        <button class="btn btn-ghost btn-sm" type="button" onclick={() => watchStream.allow(viewer.friendId, false)}>
           {viewer.status === 'waiting' ? 'Refuser' : 'Couper son flux'}
         </button>
       </li>

@@ -10,6 +10,8 @@ export interface Toast {
   kind: ToastKind;
   message: string;
   action?: ToastAction;
+  /** An in-app path: clicking the bubble opens it, a middle click in a new tab. */
+  link?: string;
 }
 
 const displayMs: Record<ToastKind, number> = { info: 4000, success: 4000, error: 7000 };
@@ -19,9 +21,9 @@ class Toasts {
   items = $state<Toast[]>([]);
   private nextId = 1;
 
-  show(message: string, kind: ToastKind = 'info', action?: ToastAction): void {
+  show(message: string, kind: ToastKind = 'info', action?: ToastAction, link?: string): void {
     const id = this.nextId++;
-    this.items.push({ id, kind, message, action });
+    this.items.push({ id, kind, message, action, link });
     setTimeout(() => this.dismiss(id), action ? actionDisplayMs : displayMs[kind]);
   }
 

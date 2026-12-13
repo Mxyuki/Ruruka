@@ -1,6 +1,7 @@
 <script lang="ts">
   import Toggle from '../../components/Toggle.svelte';
   import { groupWatch } from '../../state/groupWatch.svelte';
+  import { watchStream } from '../../state/watchStream.svelte';
 
   const canShareControl = $derived(groupWatch.mode !== 'screen');
 </script>
@@ -15,6 +16,13 @@
             checked={groupWatch.isController(friend.friendId)}
             label="Peut mettre en pause et avancer pour tout le monde"
             onchange={(isAllowed) => groupWatch.setController(friend.friendId, isAllowed)}
+          />
+        {/if}
+        {#if groupWatch.mode === 'stream'}
+          <Toggle
+            checked={groupWatch.isStreamAllowed(friend.friendId)}
+            label="Reçoit le flux sans demander"
+            onchange={(isAllowed) => watchStream.allow(friend.friendId, isAllowed)}
           />
         {/if}
       </li>

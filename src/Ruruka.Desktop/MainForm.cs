@@ -40,7 +40,7 @@ internal sealed class MainForm : Form
     // Files copied or unpacked together make one rescan; a long copy still shows its first files without waiting for the last.
     private static readonly TimeSpan LibraryQuietDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan LibraryLongestDelay = TimeSpan.FromSeconds(10);
-    private int? _pendingMediaLink;
+    private string? _pendingLink;
     private bool _isUiFinished;
     private bool _isDark;
     private bool _isWaitingForUi;
@@ -53,14 +53,14 @@ internal sealed class MainForm : Form
     /// <summary>An installer downloaded by <c>update.install</c>, launched once the app has fully quit.</summary>
     public string? PendingInstaller { get; private set; }
 
-    /// <param name="mediaLink">The anime of the ruruka:// link that started the app.</param>
+    /// <param name="link">The in-app path of the ruruka:// link that started the app.</param>
     /// <param name="isStartingHidden">Launched by Windows at sign-in: stay in the notification area until opened.</param>
-    public MainForm(SettingsStore settings, LinkStore links, CalendarStore calendar, int? mediaLink, bool isStartingHidden)
+    public MainForm(SettingsStore settings, LinkStore links, CalendarStore calendar, string? link, bool isStartingHidden)
     {
         _settings = settings;
         _links = links;
         _calendar = calendar;
-        _pendingMediaLink = mediaLink;
+        _pendingLink = link;
         _isStartingHidden = isStartingHidden;
 
         Text = "Ruruka";
@@ -99,17 +99,17 @@ internal sealed class MainForm : Form
     {
         ShowFromTray();
         _presence?.ConnectNow();
-        if (MediaLink.TakeLeftByOtherInstance() is not { } mediaId) return;
-        _pendingMediaLink = mediaId;
-        _bridge?.Emit("window.mediaLinkOpened", new { });
+        if (RurukaLink.TakeLeftByOtherInstance() is not { } path) return;
+        _pendingLink = path;
+        _bridge?.Emit("window.linkOpened", new { });
     }
 
     // <-- L'interface vient chercher le lien : au démarrage, elle n'écoute pas encore quand le lien arrive -->
-    private int? TakeMediaLink()
+    private string? TakeLink()
     {
-        var mediaId = _pendingMediaLink;
-        _pendingMediaLink = null;
-        return mediaId;
+        var path = _pendingLink;
+        _pendingLink = null;
+        return path;
     }
 
     // <-- Au démarrage de Windows, la fenêtre reste cachée : WebView2 ne se charge qu'à la première ouverture -->
@@ -342,7 +342,7 @@ internal sealed class MainForm : Form
             new StreamModule(stream),
             new DiscordModule(_presence),
             new ShellModule(this),
-            new WindowModule(this, () => _uiFinishedSignal.TrySetResult(), TakeMediaLink, Exit),
+            new WindowModule(this, () => _uiFinishedSignal.TrySetResult(), TakeLink, Exit),
             new UpdateModule(new UpdateService(), QuitForUpdate),
             new MangaModule(new MangaSiteClient(_settings)),
         ];

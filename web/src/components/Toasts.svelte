@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { defaultTitleFor } from '../lib/routes';
   import { toasts } from '../state/toasts.svelte';
   import Icon from './Icon.svelte';
 </script>
@@ -7,7 +8,20 @@
 <div class="toasts" aria-live="polite">
   {#each toasts.items as toast (toast.id)}
     <div class="toast is-{toast.kind}" role={toast.kind === 'error' ? 'alert' : 'status'}>
-      <p class="message">{toast.message}</p>
+      {#if toast.link}
+        <!-- Lien interne : l'app l'ouvre au clic, ou dans un nouvel onglet au clic molette -->
+        <a
+          class="message"
+          href="#{toast.link}"
+          title={defaultTitleFor(toast.link)}
+          onclick={() => toasts.dismiss(toast.id)}
+          onauxclick={(event) => event.button === 1 && toasts.dismiss(toast.id)}
+        >
+          {toast.message}
+        </a>
+      {:else}
+        <p class="message">{toast.message}</p>
+      {/if}
       <div class="footer">
         <small>— Mashutan</small>
         {#if toast.action}
@@ -90,6 +104,16 @@
     font-size: 1.9rem;
     font-weight: 400;
     line-height: 1.2;
+  }
+
+  a.message {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  a.message:hover {
+    text-decoration: underline wavy var(--textSoft);
   }
 
   .is-success .message {

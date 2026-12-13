@@ -1,5 +1,6 @@
 import { asPeerSignal, openHostLink, openViewerLink, type ChunkRequest, type PeerLink, type ViewerLink } from '../api/streamPeer';
 import { deliverStreamChunk, invoke, on, readSharedChunk } from '../lib/bridge';
+import { groupWatchPath } from '../lib/routes';
 import { isRangeAllowed } from '../lib/streamWindow';
 import { groupWatch, hostPeerId, type StreamSignal } from './groupWatch.svelte';
 import { playback } from './playback.svelte';
@@ -30,13 +31,18 @@ class WatchStream {
   private hostLinks = new Map<string, PeerLink>();
   private viewerLink: ViewerLink | null = null;
   private fileKey: string | null = null;
+  /** Friend side: the last file asked for alone, so leaving the stream or closing the player doesn't ask again. */
+  private autoRequestedFileKey: string | null = null;
   private hasReportedChunkFailure = false;
 
   init(): void {
     groupWatch.connectStream({
       onSignal: (signal) => this.handleSignal(signal),
       onHostEpisodeStarted: () => void this.shareCurrentFile(),
-      onRemoteChanged: () => void this.playRemoteFile(),
+      onRemoteChanged: () => {
+        this.requestIfAllowed();
+        void this.playRemoteFile();
+      },
       onSessionClosed: () => this.stopAll(),
     });
     on('stream.chunkNeeded', (request) => void this.fetchChunk(request));
@@ -59,8 +65,18 @@ class WatchStream {
     invoke('stream.stopSharing').catch((error: unknown) => toasts.error(error, 'Impossible d’arrêter le partage'));
   }
 
-  /** Host side: lets a waiting friend in. */
-  admit(friendId: string): void {
+  /**
+   * Host side: lets a friend into the stream from now on, before anything plays if need be, or takes it back.
+   * A waiting friend is let in at once; a friend taken off loses the stream.
+   */
+  allow(friendId: string, isAllowed: boolean): void {
+    groupWatch.setStreamAllowed(friendId, isAllowed);
+    const viewer = this.viewers.find((candidate) => candidate.friendId === friendId);
+    if (isAllowed && viewer?.status === 'waiting') this.admit(friendId);
+    if (!isAllowed && viewer) this.dropViewer(friendId);
+  }
+
+  private admit(friendId: string): void {
     this.setViewerStatus(friendId, 'connecting');
     const link = openHostLink({
       onSignal: (signal) => groupWatch.sendSignal({ type: 'peer', to: friendId, signal }),
@@ -72,8 +88,7 @@ class WatchStream {
     groupWatch.sendSignal({ type: 'admit', to: friendId, signal: null });
   }
 
-  /** Host side: refuses a waiting friend, or cuts off a connected one. */
-  dropViewer(friendId: string): void {
+  private dropViewer(friendId: string): void {
     groupWatch.sendSignal({ type: 'refuse', to: friendId, signal: null });
     this.hostLinks.get(friendId)?.close();
     this.forgetViewer(friendId);
@@ -113,11 +128,24 @@ class WatchStream {
     }
   }
 
+  // <-- Un ami à qui l'hôte a ouvert le flux entre sans attendre de clic -->
   private handleViewerRequest({ from, name }: StreamSignal): void {
     if (groupWatch.role !== 'hosting' || groupWatch.mode !== 'stream') return;
     if (this.viewers.some((viewer) => viewer.friendId === from)) return;
     this.viewers = [...this.viewers, { friendId: from, name, status: 'waiting' }];
-    toasts.show(`${name} demande à voir le flux.`, 'info');
+    if (groupWatch.isStreamAllowed(from)) this.admit(from);
+    else toasts.show(`${name} demande à voir le flux.`, 'info', undefined, groupWatchPath);
+  }
+
+  // <-- Ami : l'hôte lui a ouvert le flux, il le demande seul une fois par fichier, sauf si son propre lecteur joue déjà -->
+  private requestIfAllowed(): void {
+    const remote = groupWatch.remote;
+    const fileKey = remote?.stream?.fileKey;
+    if (!fileKey || remote.mode !== 'stream' || !groupWatch.hasStreamAccess) return;
+    if (this.linkStatus !== 'idle' || groupWatch.following !== 'none' || fileKey === this.autoRequestedFileKey) return;
+    if (playback.nowPlaying && !playback.nowPlaying.isRemote) return;
+    this.autoRequestedFileKey = fileKey;
+    this.requestStream();
   }
 
   private handleRefusal(): void {

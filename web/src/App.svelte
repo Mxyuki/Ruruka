@@ -9,13 +9,14 @@
   import TitleBar from './components/TitleBar.svelte';
   import TabBar from './components/tabs/TabBar.svelte';
   import TabPane from './components/tabs/TabPane.svelte';
+  import PageLinkMenu from './components/PageLinkMenu.svelte';
+  import { anilistUrlForPath } from './components/pageLinks';
   import RateLimitNotice from './components/RateLimitNotice.svelte';
   import Toasts from './components/Toasts.svelte';
   import UpdateDialog from './components/UpdateDialog.svelte';
-  import { fetchMediaSiteUrl } from './api/queries/media';
   import { invoke, on } from './lib/bridge';
-  import { navigate, router, type TabLabel } from './lib/router.svelte';
-  import { anilistUrlFor, mediaPath, userListPath } from './lib/routes';
+  import { matchRoute, navigate, router, type TabLabel } from './lib/router.svelte';
+  import { groupWatchPath, routes } from './lib/routes';
   import { installSparkles } from './lib/sparkle';
   import { installSpoilers } from './lib/spoilers';
   import SetupPage from './pages/setup/SetupPage.svelte';
@@ -35,14 +36,6 @@
 
   const maxLinkLabelLength = 80;
   const loadedTabIds = $derived(router.loadedTabIds(session.settings?.loadedTabCount ?? 5));
-
-  async function anilistUrlForPath(path: string): Promise<string | null> {
-    const mediaId = path.match(/^\/media\/(\d+)/)?.[1];
-    if (mediaId) return fetchMediaSiteUrl(Number(mediaId));
-    const ownListType = path.match(/^\/list\/(anime|manga)/)?.[1];
-    if (ownListType && session.viewer) return anilistUrlFor(userListPath(session.viewer.name, ownListType === 'manga' ? 'MANGA' : 'ANIME'));
-    return anilistUrlFor(path);
-  }
 
   async function openOnAniList(path: string) {
     try {
@@ -74,13 +67,15 @@
     else navigate(path);
   }
 
-  // <-- Bouton Discord : l'anime du lien ruruka:// s'ouvre au démarrage comme dans l'app déjà lancée -->
-  async function openMediaLink() {
+  // <-- Lien ruruka:// (partagé ou bouton Discord) : la page s'ouvre au démarrage comme dans l'app déjà lancée ; n'importe quel site peut en ouvrir un, seules les pages connues passent -->
+  async function openRurukaLink() {
     try {
-      const mediaId = await invoke('window.takeMediaLink');
-      if (mediaId) navigate(mediaPath(mediaId));
+      const path = await invoke('window.takeLink');
+      if (!path) return;
+      if (!matchRoute(routes, path)) throw new Error('ce lien ne mène à aucune page de Ruruka.');
+      navigate(path);
     } catch (error) {
-      toasts.error(error, 'Impossible d’ouvrir cet anime');
+      toasts.error(error, 'Impossible d’ouvrir ce lien');
     }
   }
 
@@ -91,7 +86,7 @@
       const code = await invoke('discord.takeJoinCode');
       if (!code) return;
       await groupWatch.acceptInvite(code);
-      navigate('/group-watch');
+      navigate(groupWatchPath);
     } catch (error) {
       toasts.error(error, 'Impossible de rejoindre cette séance');
     }
@@ -115,9 +110,9 @@
       await liveAbout.publishIdle();
       await invoke('window.readyToQuit');
     });
-    on('window.mediaLinkOpened', openMediaLink);
+    on('window.linkOpened', openRurukaLink);
     on('discord.joinRequested', joinFromDiscord);
-    void openMediaLink();
+    void openRurukaLink();
     const uninstallSparkles = installSparkles();
     const uninstallSpoilers = installSpoilers();
     return () => {
@@ -170,6 +165,7 @@
         </div>
       </div>
       <SkipWarningDialog />
+      <PageLinkMenu />
     {/if}
   </div>
 </div>

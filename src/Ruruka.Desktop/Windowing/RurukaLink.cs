@@ -7,24 +7,49 @@ using Ruruka.Desktop.Discord;
 namespace Ruruka.Desktop.Windowing;
 
 /// <summary>
-/// The ruruka://media/{id} links of the Discord button, registered with Windows and handed to the running app,
+/// The ruruka:// links of shared pages and of the Discord button, registered with Windows and handed to the running app,
 /// and the protocol Discord opens to start Ruruka for an accepted invitation.
 /// </summary>
-internal static partial class MediaLink
+internal static partial class RurukaLink
 {
     private const string ProtocolKeyPath = @"Software\Classes\ruruka";
     private const string DiscordProtocolKeyPath = @"Software\Classes\discord-" + DiscordPresence.ApplicationId;
+    private const int MaxPathLength = 2048;
 
-    /// <summary>The AniList id in the arguments Windows passes; anything else is ignored, since any website can open such a link.</summary>
-    public static int? Find(IEnumerable<string> arguments)
+    /// <summary>
+    /// The in-app path of a link in the arguments Windows passes: <c>ruruka://media/{id}</c> or <c>ruruka://open/?path={encoded path}</c>.
+    /// Anything else is ignored, since any website can open such a link; the UI then checks the path against its own pages.
+    /// </summary>
+    public static string? Find(IEnumerable<string> arguments)
     {
         foreach (var argument in arguments)
         {
-            var match = LinkPattern().Match(argument);
-            if (match.Success) return int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+            var media = MediaPattern().Match(argument);
+            if (media.Success) return $"/media/{media.Groups[1].Value}";
+            var open = OpenPattern().Match(argument);
+            if (open.Success && Unescape(open.Groups[1].Value) is { } path && IsAppPath(path)) return path;
         }
         return null;
     }
+
+    private static string? Unescape(string encodedPath)
+    {
+        try
+        {
+            return Uri.UnescapeDataString(encodedPath);
+        }
+        catch (UriFormatException)
+        {
+            return null;
+        }
+    }
+
+    // <-- Un chemin d'app commence par un seul « / » et ne contient aucun caractère de contrôle -->
+    internal static bool IsAppPath(string path) =>
+        path.Length <= MaxPathLength
+        && path.StartsWith('/')
+        && !path.StartsWith("//", StringComparison.Ordinal)
+        && !path.Any(character => char.IsControl(character) || character == '\\');
 
     // <-- Écrit à chaque lancement pour suivre l'exe s'il change de dossier ; HKCU ne demande aucun droit admin -->
     public static void Register()
@@ -52,12 +77,12 @@ internal static partial class MediaLink
         commandKey.SetValue("", CommandFor(executablePath));
     }
 
-    /// <summary>A second Ruruka started by a link leaves the id for the running one, then quits.</summary>
-    public static void LeaveForRunningInstance(int mediaId)
+    /// <summary>A second Ruruka started by a link leaves the path for the running one, then quits.</summary>
+    public static void LeaveForRunningInstance(string path)
     {
         try
         {
-            File.WriteAllText(AppPaths.PendingMediaLinkFile, mediaId.ToString(CultureInfo.InvariantCulture));
+            File.WriteAllText(AppPaths.PendingLinkFile, path);
         }
         catch (Exception error) when (error is UnauthorizedAccessException or IOException)
         {
@@ -65,15 +90,15 @@ internal static partial class MediaLink
         }
     }
 
-    /// <summary>The id left by a second Ruruka, if any.</summary>
-    public static int? TakeLeftByOtherInstance()
+    /// <summary>The path left by a second Ruruka, if any; it goes through the same checks as a link.</summary>
+    public static string? TakeLeftByOtherInstance()
     {
         try
         {
-            if (!File.Exists(AppPaths.PendingMediaLinkFile)) return null;
-            var text = File.ReadAllText(AppPaths.PendingMediaLinkFile);
-            File.Delete(AppPaths.PendingMediaLinkFile);
-            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var mediaId) ? mediaId : null;
+            if (!File.Exists(AppPaths.PendingLinkFile)) return null;
+            var path = File.ReadAllText(AppPaths.PendingLinkFile);
+            File.Delete(AppPaths.PendingLinkFile);
+            return IsAppPath(path) ? path : null;
         }
         catch (Exception error) when (error is UnauthorizedAccessException or IOException)
         {
@@ -85,5 +110,8 @@ internal static partial class MediaLink
     internal static string CommandFor(string executablePath) => $"\"{executablePath}\" \"%1\"";
 
     [GeneratedRegex(@"^ruruka://media/(\d{1,9})/?$", RegexOptions.IgnoreCase)]
-    private static partial Regex LinkPattern();
+    private static partial Regex MediaPattern();
+
+    [GeneratedRegex(@"^ruruka://open/?\?path=([^&#\s/]+)/?$", RegexOptions.IgnoreCase)]
+    private static partial Regex OpenPattern();
 }

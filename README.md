@@ -124,12 +124,17 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   tous les deux.
 - **Partager une fiche.** Sur la page d'un anime, le bouton de partage dessine une jolie carte
   (jaquette, progression, ta note) à copier ou enregistrer en image.
+- **Partager une page.** Clic droit n'importe où : « Copier le lien Ruruka » donne un lien qui ouvre
+  la même page dans le Ruruka de ton ami, ou sur AniList s'il ne l'a pas. Une recherche d'Explorer
+  garde ses filtres. Sur un anime, un manga ou un profil, tu peux aussi copier le lien AniList.
 - **Séance entre amis.** Dans l'onglet « Séance », ouvre une séance et donne le code à tes
   amis, puis choisis comment ils regardent : ton partage d'écran sur Discord, leur propre fichier
   synchronisé avec le tien, ou un flux direct depuis ton PC, où chacun choisit ses sous-titres.
   Leur liste et leur profil en direct suivent. Rien à configurer, aucun port à ouvrir. Le flux passe
   directement entre vos PC : vos adresses IP se voient, et certaines connexions le bloquent.
-  L'hôte peut aussi laisser un ami mettre en pause et avancer pour tout le monde.
+  L'hôte peut aussi laisser un ami mettre en pause et avancer pour tout le monde, et lui ouvrir le
+  flux d'avance, même avant de lancer l'épisode : son Ruruka s'y branche tout seul, sans demander.
+  Quand un ami arrive, clique sur la bulle de Mashutan pour aller à la séance (clic molette : nouvel onglet).
 - **Tes group watch.** Choisis une liste perso AniList : chacun de ses anime devient un group watch.
   Note avec qui tu l'as vu (tes complices habituels d'abord, tes suivis, n'importe qui sur AniList
   si tu coches la case, ou un nom pour quelqu'un qui n'y est pas) : les noms s'écrivent au début de

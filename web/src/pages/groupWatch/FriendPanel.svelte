@@ -36,6 +36,8 @@
     {:else}
       <p class="muted">Ta liste avancera quand l’épisode comptera comme vu chez {remote.hostName}.</p>
     {/if}
+  {:else if remote.mode === 'stream' && groupWatch.hasStreamAccess}
+    <p class="muted">{remote.hostName} n’a rien lancé pour l’instant, mais son flux t’est ouvert : il démarrera tout seul avec l’épisode.</p>
   {:else}
     <p class="muted">{remote.hostName} n’a rien lancé pour l’instant.</p>
   {/if}
