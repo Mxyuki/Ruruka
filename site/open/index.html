@@ -12,8 +12,11 @@
       --colorMilk: #fbf7ef;
       --colorPaper: #ffffff;
       --colorInk: #2b1e30;
+      --colorBlond: #f6e3a8;
+      --notebookDots: radial-gradient(rgb(169 139 196 / 0.32) 1.2px, transparent 1.4px) 0 0 / 22px 22px;
       --textMain: #2b1e30;
       --textSoft: #5e3f61;
+      --textFaint: #76667c;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -21,8 +24,11 @@
         --colorMilk: #1b1520;
         --colorPaper: #282030;
         --colorInk: #09060b;
+        --colorBlond: #5b4822;
+        --notebookDots: radial-gradient(rgb(169 139 196 / 0.14) 1.2px, transparent 1.4px) 0 0 / 22px 22px;
         --textMain: #f3ecf5;
         --textSoft: #cdb9d6;
+        --textFaint: #a593ad;
       }
     }
 
@@ -33,15 +39,32 @@
       margin: 0;
       padding: 16px;
       box-sizing: border-box;
-      background: var(--colorMilk);
+      background: var(--notebookDots), var(--colorMilk);
       color: var(--textMain);
       font-family: Nunito, "Segoe UI", sans-serif;
       text-align: center;
     }
 
+    /* <-- Ruruka penchée au-dessus de la fiche, comme un autocollant collé au carnet --> */
+    .scene {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .art {
+      position: relative;
+      z-index: 1;
+      width: 260px;
+      height: auto;
+      margin-bottom: -40px;
+      transform: rotate(3deg);
+    }
+
     main {
-      max-width: 340px;
-      padding: 24px;
+      position: relative;
+      max-width: 360px;
+      padding: 40px 24px 22px;
       border: 2px solid var(--colorInk);
       border-radius: 14px;
       background: var(--colorPaper);
@@ -49,62 +72,128 @@
       transform: rotate(-1deg);
     }
 
-    img {
-      width: 72px;
-      height: 72px;
-      border-radius: 50%;
+    /* <-- Ruban de washi qui tient la fiche --> */
+    main::before {
+      content: '';
+      position: absolute;
+      top: -12px;
+      right: 28px;
+      width: 86px;
+      height: 22px;
+      background: var(--colorBlond);
+      opacity: 0.85;
+      transform: rotate(6deg);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.2rem;
     }
 
     p {
       margin: 12px 0 0;
     }
 
-    a {
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .actions a {
+      padding: 6px 14px;
+      border: 2px solid var(--colorInk);
+      border-radius: 999px;
+      background: var(--colorPaper);
+      box-shadow: 2px 2px 0 var(--colorInk);
+      color: var(--textMain);
+      font-weight: 800;
+      text-decoration: none;
+    }
+
+    .actions a:first-child {
+      background: var(--colorBlond);
+    }
+
+    .hint {
+      color: var(--textFaint);
+      font-size: 0.85rem;
+    }
+
+    .hint a {
       color: var(--textSoft);
       font-weight: 800;
     }
   </style>
 </head>
 <body>
-  <main>
-    <img src="https://raw.githubusercontent.com/Mxyuki/Ruruka/main/assets/icon.png" alt="Ruruka">
-    <p id="message">On cherche Ruruka sur ton ordinateur…</p>
-    <p><a id="aniList" href="https://anilist.co">Voir sur AniList</a></p>
-  </main>
+  <div class="scene">
+    <img class="art" src="ruruka.png" alt="Ruruka" width="260" height="268">
+    <main>
+      <h1>Un dossier t'attend !</h1>
+      <p id="message">On cherche Ruruka sur ton ordinateur…</p>
+      <div class="actions">
+        <a id="rurukaLink" href="#">Ouvrir dans Ruruka</a>
+        <a id="aniListLink" href="https://anilist.co">Voir sur AniList</a>
+      </div>
+      <p class="hint">Pas encore Ruruka ? <a href="https://github.com/Mxyuki/Ruruka/releases/latest">Le télécharger</a></p>
+    </main>
+  </div>
 
   <script>
-    // <-- Un navigateur ne dit jamais si un protocole est installé : seule la perte de focus trahit Ruruka ou sa demande d'ouverture -->
-    const fallbackDelayMs = 2500;
-    const promptAnswerDelayMs = 10000;
-    const closeAfterFocusMs = 300;
+    // <-- Un navigateur ne dit jamais si un protocole est installé ni si on a accepté de l'ouvrir : seul le focus trahit Ruruka -->
+    const noAnswerDelayMs = 2500;
+    const rurukaTakeoverDelayMs = 4000;
+    const promptAnswerLimitMs = 8000;
+    const maxPathLength = 2048;
 
-    const mediaId = new URLSearchParams(location.search).get('media');
-    const isMediaId = /^\d{1,9}$/.test(mediaId ?? '');
-    const aniListUrl = isMediaId ? `https://anilist.co/anime/${mediaId}` : 'https://anilist.co';
-    const aniListLink = document.getElementById('aniList');
+    const query = new URLSearchParams(location.search);
+    const appPath = readAppPath();
+    const aniListUrl = readAniListUrl();
     const message = document.getElementById('message');
-    aniListLink.href = aniListUrl;
+    const rurukaLink = document.getElementById('rurukaLink');
+    document.getElementById('aniListLink').href = aniListUrl;
 
-    let fallbackTimer = 0;
-    let hasFoundRuruka = false;
+    // <-- « ?media= » vient du bouton Discord ; « ?to= » d'un lien copié dans Ruruka -->
+    function readAppPath() {
+      const mediaId = query.get('media');
+      if (/^\d{1,9}$/.test(mediaId ?? '')) return `/media/${mediaId}`;
+      const path = query.get('to') ?? '';
+      const isAppPath = path.startsWith('/') && !path.startsWith('//') && path.length <= maxPathLength && !/[\u0000-\u001f\\]/.test(path);
+      return isAppPath ? path : null;
+    }
 
-    // <-- Un onglet ouvert par Discord n'a qu'une page d'historique : le navigateur le laisse se fermer seul -->
+    // <-- Le repli ne mène que sur anilist.co, jamais ailleurs -->
+    function readAniListUrl() {
+      const given = query.get('anilist') ?? '';
+      if (/^https:\/\/anilist\.co\//.test(given)) return given;
+      const mediaId = appPath?.match(/^\/media\/(\d+)$/)?.[1];
+      return mediaId ? `https://anilist.co/anime/${mediaId}` : 'https://anilist.co';
+    }
+
+    // <-- Une fiche se lit aussi avec un Ruruka plus ancien, qui ne connaît que ruruka://media/{id} -->
+    function rurukaUrl() {
+      const mediaId = appPath.match(/^\/media\/(\d{1,9})$/)?.[1];
+      return mediaId ? `ruruka://media/${mediaId}` : `ruruka://open/?path=${encodeURIComponent(appPath)}`;
+    }
+
+    // <-- Un onglet ouvert depuis un lien n'a qu'une page d'historique : le navigateur le laisse se fermer seul -->
     function closePage() {
+      clearTimeout(decisionTimer);
       message.textContent = 'Ruruka a pris le relais, tu peux fermer cet onglet.';
       window.close();
     }
 
-    function handleRurukaFound() {
-      if (hasFoundRuruka) return;
-      hasFoundRuruka = true;
-      clearTimeout(fallbackTimer);
-      setTimeout(closePage, promptAnswerDelayMs);
-      window.addEventListener('focus', () => setTimeout(closePage, closeAfterFocusMs));
+    function goToAniList() {
+      clearTimeout(decisionTimer);
+      location.replace(aniListUrl);
     }
 
     // <-- Firefox remplace la page par une erreur si le protocole est inconnu : il passe par un cadre caché -->
     function openRuruka() {
-      const link = `ruruka://media/${mediaId}`;
+      const link = rurukaUrl();
       if (!navigator.userAgent.includes('Firefox')) {
         location.href = link;
         return;
@@ -115,18 +204,55 @@
       document.body.append(frame);
     }
 
+    // <-- Premier départ : Ruruka, ou la question du navigateur. Retour rapide sans nouveau départ : la question a été refusée -->
+    let stage = 'searching';
+    let leftAt = 0;
+    let decisionTimer = 0;
+
+    function handleLeave() {
+      if (stage === 'answered') {
+        closePage();
+        return;
+      }
+      if (stage !== 'searching') return;
+      clearTimeout(decisionTimer);
+      stage = 'away';
+      leftAt = Date.now();
+    }
+
+    function handleReturn() {
+      if (stage !== 'away') return;
+      if (Date.now() - leftAt > promptAnswerLimitMs) {
+        closePage();
+        return;
+      }
+      stage = 'answered';
+      message.textContent = 'On attend que Ruruka s’ouvre…';
+      decisionTimer = setTimeout(goToAniList, rurukaTakeoverDelayMs);
+    }
+
     function start() {
-      window.addEventListener('blur', handleRurukaFound);
+      window.addEventListener('blur', handleLeave);
+      window.addEventListener('focus', handleReturn);
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) handleRurukaFound();
+        if (document.hidden) handleLeave();
       });
-      fallbackTimer = setTimeout(() => location.replace(aniListUrl), fallbackDelayMs);
+      decisionTimer = setTimeout(goToAniList, noAnswerDelayMs);
       openRuruka();
     }
 
+    rurukaLink.addEventListener('click', (event) => {
+      event.preventDefault();
+      if (!appPath) return;
+      stage = 'searching';
+      clearTimeout(decisionTimer);
+      decisionTimer = setTimeout(goToAniList, noAnswerDelayMs);
+      openRuruka();
+    });
+
     // <-- Une page chargée sans le focus perdrait le seul signal : on attend que le navigateur passe devant -->
-    if (!isMediaId) {
-      location.replace(aniListUrl);
+    if (!appPath) {
+      goToAniList();
     } else if (document.hasFocus()) {
       start();
     } else {
