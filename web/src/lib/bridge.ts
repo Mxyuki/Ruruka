@@ -31,6 +31,10 @@ export interface Settings {
   isClipEnabled: boolean;
   /** Discord shows the Ruruka player's episode and the hosted session, and passes on session invitations. */
   isDiscordPresenceShown: boolean;
+  /** While the Ruruka window is used, Discord shows the page looked at or the song playing. */
+  isBrowsingShownOnDiscord: boolean;
+  /** The user's own mpv, launched by Ruruka, reports its episode to Discord like the Ruruka player. */
+  isOwnMpvShownOnDiscord: boolean;
   /** Videos in profiles start by themselves once on screen. */
   isProfileVideoAutoplayed: boolean;
   /** The first video of a profile starts with sound. */
@@ -87,6 +91,15 @@ export interface Settings {
 }
 
 export type DatePart = 'day' | 'month' | 'year';
+
+/** What the person looks at in Ruruka, as Discord shows it; `mediaId` gives the « Ouvrir dans Ruruka » button. */
+export interface BrowsingActivity {
+  details: string;
+  state: string;
+  imageUrl: string | null;
+  mediaId: number | null;
+  isListening: boolean;
+}
 
 export type ClipEngine = 'mpv' | 'ffmpeg';
 
@@ -315,6 +328,8 @@ interface BridgeApi {
   'stream.closeViewer': [void, boolean];
   /** The session as Discord should show it: `code` offers invitations when hosting, `companionNames` are the others in it, `watching` is the episode a friend follows. */
   'discord.setSession': [{ code: string | null; memberCount: number; companionNames: string[]; watching: SessionEpisode | null; sessionName: string | null }, boolean];
+  /** The page or song shown on Discord while the window is used; the host decides when it shows. */
+  'discord.setBrowsing': [{ activity: BrowsingActivity | null }, boolean];
   /** The code of an invitation accepted on this PC, once; null otherwise. */
   'discord.takeJoinCode': [void, string | null];
   /** Host side: lets in someone who asked to join from Discord. */

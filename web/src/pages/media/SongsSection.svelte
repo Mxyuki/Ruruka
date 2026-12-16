@@ -5,11 +5,13 @@
   import LoadingState from '../../components/LoadingState.svelte';
   import Section from '../../components/Section.svelte';
   import SongFilterBar from './SongFilterBar.svelte';
-  import SongRow, { type SongSource } from './SongRow.svelte';
+  import { onDestroy } from 'svelte';
+  import { discordBrowsing } from '../../state/discordBrowsing.svelte';
+  import SongRow, { songKindLabel, type SongSource } from './SongRow.svelte';
   import { emptySongFilters, filterSongs } from './songFilters';
 
   interface Props {
-    media: SongLookup;
+    media: SongLookup & { coverImage: { large: string } };
   }
 
   let { media }: Props = $props();
@@ -23,12 +25,22 @@
   function toggle() {
     isOpen = !isOpen;
     if (isOpen) songs = fetchAnimeSongs(media);
-    else playing = null;
+    else stop();
   }
 
-  function play(songId: number, source: SongSource | null) {
-    playing = source ? { songId, source } : null;
+  function stop() {
+    playing = null;
+    discordBrowsing.stopListening(media.id);
   }
+
+  // <-- La chanson en cours peut s'afficher sur Discord, si le réglage est activé -->
+  function play(song: AnimeSong, source: SongSource | null) {
+    if (!source) return stop();
+    playing = { songId: song.id, source };
+    discordBrowsing.listen({ name: song.name, kindLabel: songKindLabel(song), animeTitle: media.title.userPreferred, coverUrl: media.coverImage.large, mediaId: media.id });
+  }
+
+  onDestroy(() => discordBrowsing.stopListening(media.id));
 
   const countLabel = (list: AnimeSong[]) => `${list.length} musique${list.length === 1 ? '' : 's'}`;
 </script>
@@ -60,7 +72,7 @@
             {/if}
             <ul>
               {#each visible as song (song.id)}
-                <SongRow {song} playing={playing?.songId === song.id ? playing.source : null} onplay={(source) => play(song.id, source)} />
+                <SongRow {song} playing={playing?.songId === song.id ? playing.source : null} onplay={(source) => play(song, source)} />
               {/each}
             </ul>
             <p class="source">Musiques fournies par <a href="https://anisongdb.com" target="_blank" rel="noopener noreferrer">AnisongDB</a>.</p>

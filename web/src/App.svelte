@@ -25,6 +25,7 @@
   import { groupWatch } from './state/groupWatch.svelte';
   import { capture } from './state/capture.svelte';
   import { library } from './state/library.svelte';
+  import { discordBrowsing } from './state/discordBrowsing.svelte';
   import { liveAbout } from './state/liveAbout.svelte';
   import { mediaList } from './state/mediaList.svelte';
   import { playback } from './state/playback.svelte';
@@ -100,6 +101,7 @@
     library.init();
     playback.init();
     liveAbout.init();
+    discordBrowsing.init();
     groupWatch.init();
     watchStream.init();
     capture.init();

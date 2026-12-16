@@ -21,6 +21,9 @@ internal sealed class DiscordPresence : IPlaybackListener
     // Without playback, Discord itself restarts the search by launching Ruruka for an invitation.
     private static readonly TimeSpan ConnectRetryDelay = TimeSpan.FromSeconds(30);
 
+    // A glance at Discord to check the status shouldn't erase it: the page stays shown a while after Ruruka loses the focus.
+    private static readonly TimeSpan BrowsingGrace = TimeSpan.FromMinutes(2);
+
     private readonly SettingsStore _settings;
     private readonly IBridgeEvents _events;
     private readonly Action _onJoinRequested;
@@ -31,6 +34,10 @@ internal sealed class DiscordPresence : IPlaybackListener
     private string? _companions;
     private SessionEpisode? _sessionEpisode;
     private string? _joinCode;
+    private BrowsingActivity? _browsing;
+    private bool _isWindowShown = true;
+    private bool _isWindowFocused = true;
+    private DateTimeOffset _focusLostAt = DateTimeOffset.MinValue;
     private volatile bool _isConnectDue;
     private DiscordIpcClient? _client;
     private DiscordActivity? _shown;
@@ -72,6 +79,27 @@ internal sealed class DiscordPresence : IPlaybackListener
             _companions = DiscordActivity.DescribeCompanions(companionNames);
         }
         Refresh();
+    }
+
+    /// <summary>What the person looks at in Ruruka; null when there is nothing to show or the setting is off.</summary>
+    public void SetBrowsing(BrowsingActivity? browsing)
+    {
+        lock (_gate) _browsing = browsing;
+        Refresh();
+    }
+
+    /// <summary>The Ruruka window: shown (not minimized nor in the tray) and focused. The page is only shown while it is used.</summary>
+    public void SetWindowState(bool isShown, bool isFocused)
+    {
+        lock (_gate)
+        {
+            if (_isWindowFocused && !isFocused) _focusLostAt = DateTimeOffset.UtcNow;
+            _isWindowShown = isShown;
+            _isWindowFocused = isFocused;
+        }
+        Refresh();
+        // <-- Une seule relance, à la fin du délai de grâce : pas de minuterie qui tourne -->
+        if (isShown && !isFocused) _ = Task.Delay(BrowsingGrace + TimeSpan.FromSeconds(1)).ContinueWith(_ => Refresh(), TaskScheduler.Default);
     }
 
     /// <summary>The code of an invitation waiting for the UI, once.</summary>
@@ -120,7 +148,13 @@ internal sealed class DiscordPresence : IPlaybackListener
 
     private DiscordActivity? CurrentActivity()
     {
-        lock (_gate) return DiscordActivity.ForNow(_watching ?? _sessionEpisode?.ToNowWatching(), _invite, _companions, DateTimeOffset.UtcNow);
+        lock (_gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var isInUse = _isWindowShown && (_isWindowFocused || now - _focusLostAt < BrowsingGrace);
+            var browsing = isInUse && _settings.Current.IsBrowsingShownOnDiscord ? _browsing : null;
+            return DiscordActivity.ForNow(_watching ?? _sessionEpisode?.ToNowWatching(), _invite, _companions, now, browsing);
+        }
     }
 
     private async Task<bool> TryConnectAsync()

@@ -69,6 +69,12 @@ public sealed record AppSettings
     /// <summary>Discord shows the Ruruka player's episode and the hosted session, and passes on session invitations.</summary>
     public bool IsDiscordPresenceShown { get; init; } = true;
 
+    /// <summary>While the Ruruka window is used, Discord shows the page looked at or the song playing (off by default).</summary>
+    public bool IsBrowsingShownOnDiscord { get; init; }
+
+    /// <summary>The user's own mpv, launched by Ruruka, reports its episode to Discord like the Ruruka player.</summary>
+    public bool IsOwnMpvShownOnDiscord { get; init; } = true;
+
     /// <summary>Videos in profiles start by themselves once on screen.</summary>
     public bool IsProfileVideoAutoplayed { get; init; } = true;
 
@@ -147,6 +153,8 @@ public sealed record AppSettings
         IsCaptureEnabled,
         IsClipEnabled,
         IsDiscordPresenceShown,
+        IsBrowsingShownOnDiscord,
+        IsOwnMpvShownOnDiscord,
         IsProfileVideoAutoplayed,
         IsProfileVideoSoundOn,
         ProfileVideoVolumePercent,
@@ -194,6 +202,8 @@ public sealed record PublicSettings(
     bool IsCaptureEnabled,
     bool IsClipEnabled,
     bool IsDiscordPresenceShown,
+    bool IsBrowsingShownOnDiscord,
+    bool IsOwnMpvShownOnDiscord,
     bool IsProfileVideoAutoplayed,
     bool IsProfileVideoSoundOn,
     int ProfileVideoVolumePercent,
@@ -240,6 +250,8 @@ public sealed record SettingsPatch
     public bool? IsCaptureEnabled { get; init; }
     public bool? IsClipEnabled { get; init; }
     public bool? IsDiscordPresenceShown { get; init; }
+    public bool? IsBrowsingShownOnDiscord { get; init; }
+    public bool? IsOwnMpvShownOnDiscord { get; init; }
     public bool? IsProfileVideoAutoplayed { get; init; }
     public bool? IsProfileVideoSoundOn { get; init; }
     public int? ProfileVideoVolumePercent { get; init; }

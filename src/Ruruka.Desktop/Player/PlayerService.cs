@@ -16,7 +16,7 @@ internal static class PlaybackOptions
 public sealed record PlayerStatus(string? MpvPath, bool IsInstalled, bool IsBundledPlayerAvailable);
 
 /// <param name="appBounds">Where the Ruruka window is, to open the player on the same monitor.</param>
-public sealed class PlayerService(SettingsStore settings, PlaybackPreferenceStore preferences, IBridgeEvents events, IPlaybackListener bundledPlayerListener, Func<Rectangle> appBounds)
+public sealed class PlayerService(SettingsStore settings, PlaybackPreferenceStore preferences, IBridgeEvents events, IPlaybackListener playbackListener, Func<Rectangle> appBounds)
 {
     // <-- Lecture à la demande pendant la séance : assez d'avance pour une coupure, rien d'écrit sur le disque de l'ami -->
     private static readonly Dictionary<string, string> StreamOptions = new()
@@ -93,7 +93,8 @@ public sealed class PlayerService(SettingsStore settings, PlaybackPreferenceStor
         // <-- Une fenêtre mpv déjà ouverte reçoit le nouvel épisode : un partage d'écran Discord continue sans coupure -->
         if (_session is { } open && await open.TryLoadAsync(target, tracker, open.Launch.IsBundled ? WithBundledOptions(options, current, target) : options)) return;
 
-        var listener = launch.IsBundled ? bundledPlayerListener : null;
+        // <-- Ton propre mpv peut aussi s'afficher sur Discord : le tube IPC donne la même position que pour le lecteur Ruruka -->
+        var listener = launch.IsBundled || current.IsOwnMpvShownOnDiscord ? playbackListener : null;
         var launchOptions = launch.IsBundled ? WithBundledOptions(options, current, target) : new Dictionary<string, string>(options);
         // <-- La place de la fenêtre ne se choisit qu'à l'ouverture : un épisode chargé dans la même fenêtre la garde -->
         if (launch.IsBundled) AddWindowPlace(launchOptions, current);

@@ -304,4 +304,36 @@ public class DiscordActivityTests
         Assert.Equal(new byte[] { 1, 0, 0, 0, 8, 0, 0, 0 }, frame[..8]);
         Assert.Equal(16, frame.Length);
     }
+
+    private static readonly BrowsingActivity SongBrowsing = new("Cure Up RaPaPa", "OP de Precure", Cover, 123, IsListening: true);
+
+    [Fact]
+    public void EpisodeAndSessionComeBeforeWhatIsBrowsed()
+    {
+        var page = new BrowsingActivity("Precure", "Feuillette son dossier", Cover, 123, false);
+
+        Assert.Equal("Épisode 5", DiscordActivity.ForNow(Watching(), null, null, Now, page)!.State);
+        Assert.Equal("Séance ouverte", DiscordActivity.ForNow(null, new SessionInvite("7KX3P-QM9TZ", 1), null, Now, page)!.State);
+        Assert.Equal("Feuillette son dossier", DiscordActivity.ForNow(null, null, null, Now, page)!.State);
+    }
+
+    [Fact]
+    public void SongIsShownAsListeningWithItsButton()
+    {
+        var payload = Payload(DiscordActivity.ForBrowsing(SongBrowsing));
+
+        Assert.Equal(2, payload.GetProperty("type").GetInt32());
+        Assert.Equal(Cover, payload.GetProperty("assets").GetProperty("large_image").GetString());
+        Assert.Contains("media=123", payload.GetProperty("buttons")[0].GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public void PageWithoutMediaHasNoButtonAndKeepsTheIcon()
+    {
+        var payload = Payload(DiscordActivity.ForBrowsing(new BrowsingActivity("Explorer", "Dans Ruruka", "https://example.com/a.png", null, false)));
+
+        Assert.Equal(3, payload.GetProperty("type").GetInt32());
+        Assert.Equal(JsonValueKind.Null, payload.GetProperty("buttons").ValueKind);
+        Assert.Equal(DiscordActivity.IconUrl, payload.GetProperty("assets").GetProperty("large_image").GetString());
+    }
 }

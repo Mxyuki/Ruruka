@@ -7,6 +7,7 @@ internal sealed partial class DiscordModule(DiscordPresence presence) : IBridgeM
 {
     private const int MaxMemberCount = 999;
     private const int MaxNameLength = 100;
+    private const int MaxBrowsingTextLength = 300;
 
     public void Register(BridgeRouter router)
     {
@@ -17,6 +18,16 @@ internal sealed partial class DiscordModule(DiscordPresence presence) : IBridgeM
                 throw new BridgeException("Liste de détectives invalide.");
             }
             presence.SetSession(ToInvite(parameters), parameters.CompanionNames, parameters.Watching);
+            return Task.FromResult(true);
+        });
+        router.Register<BrowsingParams, bool>("discord.setBrowsing", parameters =>
+        {
+            var browsing = parameters.Activity;
+            if (browsing is not null && (browsing.Details.Length is 0 or > MaxBrowsingTextLength || browsing.State.Length is 0 or > MaxBrowsingTextLength || browsing.ImageUrl is { Length: > MaxBrowsingTextLength } || browsing.MediaId is < 1))
+            {
+                throw new BridgeException("Activité Discord invalide.");
+            }
+            presence.SetBrowsing(browsing);
             return Task.FromResult(true);
         });
         router.Register("discord.takeJoinCode", () => Task.FromResult(presence.TakeJoinCode()));
@@ -45,4 +56,6 @@ internal sealed partial class DiscordModule(DiscordPresence presence) : IBridgeM
     private sealed record SessionParams(string? Code, int MemberCount, IReadOnlyList<string> CompanionNames, SessionEpisode? Watching, string? SessionName);
 
     private sealed record AcceptParams(string UserId);
+
+    private sealed record BrowsingParams(BrowsingActivity? Activity);
 }

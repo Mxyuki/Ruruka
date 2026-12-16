@@ -15,11 +15,17 @@ internal sealed record SessionEpisode(int MediaId, int Episode, string Title, st
     public NowWatching ToNowWatching() => new(MediaId, Episode, Title, CoverUrl, PositionSeconds, DurationSeconds, false);
 }
 
+/// <summary>
+/// What the person looks at in Ruruka (a media page, a character, a song playing), sent by the UI.
+/// MediaId is null when the page has no media to open; IsListening marks a song.
+/// </summary>
+internal sealed record BrowsingActivity(string Details, string State, string? ImageUrl, int? MediaId, bool IsListening);
+
 /// <summary>What the Ruruka player shows right now.</summary>
 internal sealed record NowWatching(int MediaId, int Episode, string Title, string? CoverUrl, double PositionSeconds, double DurationSeconds, bool IsPaused);
 
 /// <summary>A Discord activity: Watching with its time bar during an episode, or Playing while a session waits for friends.</summary>
-internal sealed record DiscordActivity(int MediaId, string Details, string State, string? CoverUrl, long? StartsAtMs, long? EndsAtMs, SessionInvite? Invite = null, string? Companions = null)
+internal sealed record DiscordActivity(int MediaId, string Details, string State, string? CoverUrl, long? StartsAtMs, long? EndsAtMs, SessionInvite? Invite = null, string? Companions = null, bool IsListening = false)
 {
     internal const string IconUrl = "https://raw.githubusercontent.com/Mxyuki/Ruruka/main/assets/icon.png";
 
@@ -31,6 +37,7 @@ internal sealed record DiscordActivity(int MediaId, string Details, string State
 
     // Discord accepts a join secret on a Watching activity but only offers invitations for Playing.
     private const int PlayingType = 0;
+    private const int ListeningType = 2;
     private const int MaxTextLength = 128;
     private const int MaxSessionNameLength = 40;
     private const string DefaultSessionName = "Séance Ruruka";
@@ -44,12 +51,26 @@ internal sealed record DiscordActivity(int MediaId, string Details, string State
     // Two points of the same stretch land slightly apart; only a seek or another speed moves the end this far.
     private const long DriftToleranceMs = 4000;
 
-    /// <summary>What Discord should show: an episode always wins, so invitations only exist while a session waits.</summary>
-    public static DiscordActivity? ForNow(NowWatching? watching, SessionInvite? invite, string? companions, DateTimeOffset now)
+    /// <summary>
+    /// What Discord should show: an episode always wins, so invitations only exist while a session waits;
+    /// what the person looks at in Ruruka comes last.
+    /// </summary>
+    public static DiscordActivity? ForNow(NowWatching? watching, SessionInvite? invite, string? companions, DateTimeOffset now, BrowsingActivity? browsing = null)
     {
         if (watching is not null) return From(watching, now, companions);
-        return invite is null ? null : ForOpenSession(invite, companions);
+        if (invite is not null) return ForOpenSession(invite, companions);
+        return browsing is null ? null : ForBrowsing(browsing);
     }
+
+    /// <summary>A page or a song of Ruruka; the button opens the media when there is one.</summary>
+    public static DiscordActivity ForBrowsing(BrowsingActivity browsing) => new(
+        browsing.MediaId ?? 0,
+        DiscordText(browsing.Details),
+        DiscordText(browsing.State),
+        IsAniListImage(browsing.ImageUrl) ? browsing.ImageUrl : null,
+        null,
+        null,
+        IsListening: browsing.IsListening);
 
     /// <summary>The hover text naming the others in the session, within Discord's text limit; null when alone.</summary>
     public static string? DescribeCompanions(IReadOnlyList<string> names)
@@ -111,7 +132,7 @@ internal sealed record DiscordActivity(int MediaId, string Details, string State
     /// </summary>
     public object ToPayload() => new
     {
-        type = Invite is null ? WatchingType : PlayingType,
+        type = Invite is not null ? PlayingType : IsListening ? ListeningType : WatchingType,
         status_display_type = ShowDetailsInStatus,
         details = Details,
         state = State,
@@ -123,7 +144,7 @@ internal sealed record DiscordActivity(int MediaId, string Details, string State
             small_image = CoverUrl is null ? null : IconUrl,
             small_text = CoverUrl is null ? null : Companions ?? "Ruruka",
         },
-        buttons = Invite is null ? new[] { new { label = ButtonLabel, url = $"{OpenPageUrl}{MediaId}" } } : null,
+        buttons = Invite is null && MediaId > 0 ? new[] { new { label = ButtonLabel, url = $"{OpenPageUrl}{MediaId}" } } : null,
         party = Invite is { } invite ? new { id = PartyId(invite.Code), size = new[] { invite.MemberCount, Math.Max(invite.MemberCount, ShownPartySize) } } : null,
         secrets = Invite is { } joinable ? new { join = joinable.Code } : null,
         instance = Invite is not null,

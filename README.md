@@ -53,9 +53,11 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   Le lecteur s'ouvre sur l'écran de Ruruka, sur un écran choisi, ou là où tu l'as fermé.
 - **Lecture et progression automatique.** Arrivé à 85 % de l'épisode, ta liste se met à jour. Tu peux passer les génériques tant que tu as vraiment vu la moitié de l'épisode ; les deux seuils se règlent.
   Elle ne recule jamais : si tu revois un vieil épisode, ta progression ne bouge pas.
-- **Ton épisode sur Discord.** Avec le lecteur Ruruka, ton profil montre l'anime, l'épisode et le temps
-  regardé, avec l'image de l'anime. Le bouton ouvre l'anime dans Ruruka pour tes amis qui l'ont, sur AniList
-  pour les autres. Tu peux le couper dans les réglages.
+- **Ton épisode sur Discord.** Avec le lecteur Ruruka (ou ton propre mpv lancé par Ruruka), ton profil montre
+  l'anime, l'épisode et le temps regardé, avec l'image de l'anime. Le bouton ouvre l'anime dans Ruruka pour tes
+  amis qui l'ont, sur AniList pour les autres. Tu peux le couper dans les réglages. En option, Discord montre aussi
+  ce que tu consultes dans Ruruka (la fiche d'un anime, un personnage, la chanson que tu écoutes) tant que la
+  fenêtre est utilisée ; un épisode ou une séance passe toujours devant.
 - **Vidéos des profils.** Elles ont un petit lecteur avec pause et volume. Dans les réglages, tu choisis si
   elles se lancent seules, avec ou sans le son, et à quel volume.
 - **Invitations Discord.** Pendant une séance, invite un ami depuis le **+** du chat : il clique sur la carte

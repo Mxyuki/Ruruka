@@ -35,6 +35,8 @@ public sealed class SettingsStore
         IsCaptureEnabled = patch.IsCaptureEnabled ?? settings.IsCaptureEnabled,
         IsClipEnabled = patch.IsClipEnabled ?? settings.IsClipEnabled,
         IsDiscordPresenceShown = patch.IsDiscordPresenceShown ?? settings.IsDiscordPresenceShown,
+        IsBrowsingShownOnDiscord = patch.IsBrowsingShownOnDiscord ?? settings.IsBrowsingShownOnDiscord,
+        IsOwnMpvShownOnDiscord = patch.IsOwnMpvShownOnDiscord ?? settings.IsOwnMpvShownOnDiscord,
         IsProfileVideoAutoplayed = patch.IsProfileVideoAutoplayed ?? settings.IsProfileVideoAutoplayed,
         IsProfileVideoSoundOn = patch.IsProfileVideoSoundOn ?? settings.IsProfileVideoSoundOn,
         ProfileVideoVolumePercent = patch.ProfileVideoVolumePercent ?? settings.ProfileVideoVolumePercent,

@@ -40,6 +40,22 @@
       onchange={(isDiscordPresenceShown) => update({ isDiscordPresenceShown })}
     />
   </div>
+  {#if session.settings?.isDiscordPresenceShown ?? true}
+    <div class="settings-option">
+      <Toggle
+        checked={session.settings?.isOwnMpvShownOnDiscord ?? true}
+        label="Faire pareil avec mon propre mpv quand Ruruka le lance"
+        onchange={(isOwnMpvShownOnDiscord) => update({ isOwnMpvShownOnDiscord })}
+      />
+    </div>
+    <div class="settings-option">
+      <Toggle
+        checked={session.settings?.isBrowsingShownOnDiscord ?? false}
+        label="Montrer aussi ce que je consulte dans Ruruka (la fiche d’un anime, d’un personnage, la chanson que j’écoute) tant que la fenêtre est ouverte et utilisée. Un épisode ou une séance passe toujours devant."
+        onchange={(isBrowsingShownOnDiscord) => update({ isBrowsingShownOnDiscord })}
+      />
+    </div>
+  {/if}
 </section>
 
 <!-- Le volume de départ, avant que chaque anime garde le sien -->

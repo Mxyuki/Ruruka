@@ -185,6 +185,7 @@ internal sealed class MainForm : Form
     {
         base.OnVisibleChanged(e);
         UpdateMemoryTarget();
+        ReportWindowState();
     }
 
     private void Exit()
@@ -220,8 +221,25 @@ internal sealed class MainForm : Form
     {
         base.OnResize(e);
         UpdateMemoryTarget();
+        ReportWindowState();
         if (WindowState != FormWindowState.Minimized) ApplyInterfaceScale();
     }
+
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        ReportWindowState();
+    }
+
+    protected override void OnDeactivate(EventArgs e)
+    {
+        base.OnDeactivate(e);
+        ReportWindowState();
+    }
+
+    // <-- Discord ne montre la page consultée que si la fenêtre sert : réduite ou rangée près de l'horloge, l'activité s'efface -->
+    private void ReportWindowState() =>
+        _presence?.SetWindowState(Visible && WindowState != FormWindowState.Minimized, ActiveForm == this);
 
     private void UpdateMemoryTarget()
     {
@@ -290,7 +308,9 @@ internal sealed class MainForm : Form
 
     private async Task InitializeWebViewAsync()
     {
-        _environment = await CoreWebView2Environment.CreateAsync(null, AppPaths.WebViewData);
+        // <-- Le son joue dans le processus principal de WebView2, enfant direct de Ruruka.exe : le partage de fenêtre Discord n'entendait pas le service audio séparé, un petit-enfant -->
+        var options = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--disable-features=AudioServiceOutOfProcess" };
+        _environment = await CoreWebView2Environment.CreateAsync(null, AppPaths.WebViewData, options);
         await _webView.EnsureCoreWebView2Async(_environment);
         var core = _webView.CoreWebView2;
 

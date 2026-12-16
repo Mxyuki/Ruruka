@@ -1,5 +1,12 @@
 <script lang="ts" module>
+  import type { AnimeSong as Song } from '../../api/anisongdb';
+
   export type SongSource = 'audio' | 'videoHq' | 'videoMq';
+
+  const kindLabels = { opening: 'OP', ending: 'ED', insert: 'Insert' } as const;
+
+  /** « OP 1 », « ED 2 » or « Insert », as on the row's badge. */
+  export const songKindLabel = (song: Song) => `${kindLabels[song.kind]}${song.number ? ` ${song.number}` : ''}`;
 </script>
 
 <script lang="ts">
@@ -18,7 +25,6 @@
 
   let { song, playing, onplay }: Props = $props();
 
-  const kindLabels = { opening: 'OP', ending: 'ED', insert: 'Insert' } as const;
   // <-- Sans serveur de fichiers dans les réglages, la chanson est listée mais aucun lecteur n'apparaît -->
   const fileUrl = (fileName: string | null) => (fileName && session.songFileHost ? `${session.songFileHost}/${encodeURIComponent(fileName)}` : null);
   const sources = $derived(
@@ -43,7 +49,7 @@
 </script>
 
 <li class:is-playing={playing}>
-  <span class="badge {song.kind}">{kindLabels[song.kind]}{song.number ? ` ${song.number}` : ''}</span>
+  <span class="badge {song.kind}">{songKindLabel(song)}</span>
 
   <div class="text">
     <strong>{song.name}</strong>
