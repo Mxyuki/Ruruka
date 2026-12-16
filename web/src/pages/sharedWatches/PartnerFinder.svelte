@@ -5,7 +5,7 @@
   import { forbiddenNameCharacters, partnerKey, type Partner } from '../../lib/groupWatchNote';
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
-  import PartnerDot from './PartnerDot.svelte';
+  import PartnerDot from '../../components/PartnerDot.svelte';
   import type { PersonChoice } from './watchList';
 
   interface Props {

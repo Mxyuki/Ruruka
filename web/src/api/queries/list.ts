@@ -365,3 +365,30 @@ export async function fetchNotedList(userName: string): Promise<NotedList> {
     .map(({ mediaId, status, progress, notes }) => ({ mediaId, status, progress, notes }));
   return { user: MediaListCollection.user, entries };
 }
+
+/** Someone's list reduced to the status of each media, for Explorer's friends filter. */
+export interface ListStatuses {
+  user: { id: number; name: string; avatar: { medium: string } };
+  statuses: Map<number, MediaListStatus>;
+}
+
+// <-- Seulement l'identifiant et le statut : une liste de mille anime tient dans une requête légère -->
+const listStatusesQuery = `
+  query ($userName: String, $type: MediaType) {
+    MediaListCollection(userName: $userName, type: $type, forceSingleCompletedList: true) {
+      user { id name avatar { medium } }
+      lists { entries { id mediaId status } }
+    }
+  }
+`;
+
+/** A user's entries of one type, as media id → status, in one request kept 10 minutes (AniList leaves private entries out). */
+export function fetchListStatuses(userName: string, type: MediaType): Promise<ListStatuses> {
+  return cached(`listStatuses:${type}:${userName.toLowerCase()}`, 10 * minuteMs, async () => {
+    const { MediaListCollection } = await gql<{
+      MediaListCollection: { user: ListStatuses['user']; lists: { entries: { id: number; mediaId: number; status: MediaListStatus }[] }[] };
+    }>(listStatusesQuery, { userName, type });
+    const statuses = new Map(uniqueEntries(MediaListCollection.lists).map((entry) => [entry.mediaId, entry.status]));
+    return { user: MediaListCollection.user, statuses };
+  });
+}

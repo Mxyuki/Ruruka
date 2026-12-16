@@ -37,6 +37,10 @@ export interface Settings {
   isProfileVideoSoundOn: boolean;
   /** Volume (in %) of a profile video when it gets the sound. */
   profileVideoVolumePercent: number;
+  /** Volume (in %) an anime song starts at in the media page's players. */
+  songVolumePercent: number;
+  /** The order of the day, month and year boxes of date fields. */
+  dateFieldOrder: DatePart[];
   /** How far into an episode (in %) playback must reach before it counts as watched. */
   episodeCompletionPercent: number;
   /** The share of an episode (in %) that must really be played; the rest may be skipped. */
@@ -81,6 +85,8 @@ export interface Settings {
   /** A finished episode in a session remembers who watched it, for the group watch page to offer. */
   areSessionPartnersRemembered: boolean;
 }
+
+export type DatePart = 'day' | 'month' | 'year';
 
 export type ClipEngine = 'mpv' | 'ffmpeg';
 

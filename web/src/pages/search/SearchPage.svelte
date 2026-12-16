@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { fetchListTraits, type ListTraits } from '../../api/queries/list';
   import { fetchGenres, fetchTagGroups, type BrowseFilters, type BrowseMedia, type MediaSort } from '../../api/queries/search';
   import type { MediaFormat, MediaSeason, MediaStatus, MediaType } from '../../api/types';
@@ -25,6 +25,8 @@
     togglePick,
     updatePick,
   } from '../../lib/filterPicks';
+  import FriendListsFilter from './FriendListsFilter.svelte';
+  import { FriendLists } from './friendLists.svelte';
   import ListStatusFilter from './ListStatusFilter.svelte';
   import { browseOwnList } from './localBrowse';
   import { defaultSort, readSearchState, writeSearchState } from './searchQuery';
@@ -34,7 +36,8 @@
 
   let { params }: { params: RouteParams } = $props();
 
-  const searchDelayMs = 400;
+  // <-- Chaque lettre tapée coûterait une requête : on attend 3 s de calme, ou Entrée, pour ménager la limite d'AniList -->
+  const typingPauseMs = 3000;
   const localPageSize = 30;
   const seasons: MediaSeason[] = ['WINTER', 'SPRING', 'SUMMER', 'FALL'];
   const statuses: MediaStatus[] = ['RELEASING', 'FINISHED', 'NOT_YET_RELEASED', 'HIATUS', 'CANCELLED'];
@@ -71,12 +74,28 @@
   const loadGenreGroups = async () => [{ category: '', names: await fetchGenres() }];
 
   let debouncedSearch = $state(initial.search);
-  let searchTimer: ReturnType<typeof setTimeout>;
+  let debouncedYear = $state(initial.year);
+  let typingTimer: ReturnType<typeof setTimeout>;
+
+  function commitTyping() {
+    clearTimeout(typingTimer);
+    debouncedSearch = search;
+    debouncedYear = year;
+  }
+
   $effect(() => {
-    const value = search;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => (debouncedSearch = value), searchDelayMs);
+    void search;
+    void year;
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(commitTyping, typingPauseMs);
+    return () => clearTimeout(typingTimer);
   });
+
+  const isTypingPending = $derived(search !== debouncedSearch || year !== debouncedYear);
+
+  function commitOnEnter(event: KeyboardEvent) {
+    if (event.key === 'Enter') commitTyping();
+  }
 
   const filters: BrowseFilters = $derived({
     type,
@@ -85,7 +104,7 @@
     excludedGenres: excludedNames(genrePicks),
     tags: requiredTagPicks.map((pick) => ({ name: pick.name, minimumRank: pick.minimumRank ?? defaultTagRank })),
     excludedTags: excludedNames(tagPicks),
-    year: Number(year) || undefined,
+    year: Number(debouncedYear) || undefined,
     season,
     formats: format ? [format] : undefined,
     status,
@@ -93,11 +112,20 @@
     sort,
   });
 
-  // <-- AniList ne sait filtrer que « dans ta liste ou non » : les statuts se vérifient ici, sur ta liste chargée -->
+  const friendLists = new FriendLists(initial.friendNames, initial.friendChoices);
+  // <-- Seul le type relance la lecture des listes : ajouter un ami charge sa liste à lui, sans relire les autres -->
+  $effect(() => {
+    const current = type;
+    untrack(() => friendLists.load(current));
+  });
+  const friendTest = $derived(friendLists.keepTest());
+
+  // <-- AniList ne sait filtrer que « dans ta liste ou non » : les statuts, les tiens et ceux des amis, se vérifient ici -->
   const keep = $derived.by(() => {
-    if (!needsStatusCheck(listChoices)) return undefined;
-    const wanted = new Set(listChoices);
-    return (media: BrowseMedia) => wanted.has(mediaList.entryFor(media.id)?.status ?? 'NONE');
+    const wanted = needsStatusCheck(listChoices) ? new Set(listChoices) : null;
+    const isFriendKept = friendTest;
+    if (!wanted && !isFriendKept) return undefined;
+    return (media: BrowseMedia) => (!wanted || wanted.has(mediaList.entryFor(media.id)?.status ?? 'NONE')) && (!isFriendKept || isFriendKept(media));
   });
 
   $effect(() => {
@@ -126,7 +154,11 @@
     };
   });
 
-  const ownMedia = $derived(ownStatuses && ownTraits ? browseOwnList(mediaList.list(type), ownTraits, ownStatuses, filters) : null);
+  const ownMedia = $derived.by(() => {
+    if (!ownStatuses || !ownTraits || friendLists.isLoading) return null;
+    const media = browseOwnList(mediaList.list(type), ownTraits, ownStatuses, filters);
+    return friendTest ? media.filter(friendTest) : media;
+  });
 
   $effect(() => {
     void filters;
@@ -141,7 +173,22 @@
 
   $effect(() => {
     const page = results.result?.pageInfo.currentPage ?? 1;
-    tabPage.replaceQuery(writeSearchState({ search: debouncedSearch.trim(), genrePicks, tagPicks, year, season, format, status, sort, listChoices, page }));
+    tabPage.replaceQuery(
+      writeSearchState({
+        search: debouncedSearch.trim(),
+        genrePicks,
+        tagPicks,
+        year: debouncedYear,
+        season,
+        format,
+        status,
+        sort,
+        listChoices,
+        friendNames: friendLists.names,
+        friendChoices: friendLists.choices,
+        page,
+      }),
+    );
   });
 
   // <-- Au retour sur Explorer, on recharge les pages déjà vues puis on reprend le défilement là où il était -->
@@ -153,6 +200,7 @@
     const keepTest = keep;
     if (ownStatuses) return;
     if (keepTest && !mediaList.isLoaded(type)) return;
+    if (friendLists.isLoading) return;
     const lastPage = pageToRestore;
     pageToRestore = 1;
     results.search(current, keepTest, lastPage).then(async (isShown) => {
@@ -175,6 +223,7 @@
     listChoices = [];
     season = format = status = undefined;
     sort = defaultSort;
+    commitTyping();
   }
 </script>
 
@@ -203,8 +252,8 @@
 
   <div class="filters">
     <label class="search-field">
-      <span class="field-label">Recherche</span>
-      <input class="input" type="search" placeholder="Un titre…" bind:value={search} />
+      <span class="field-label">Recherche {#if isTypingPending}<span class="pending">· Entrée pour chercher tout de suite</span>{/if}</span>
+      <input class="input" type="search" placeholder="Un titre…" bind:value={search} onkeydown={commitOnEnter} />
     </label>
     <FilterCombobox label="Genres" loadGroups={loadGenreGroups} picked={genrePicks.map((pick) => pick.name)} onpick={(name) => (genrePicks = togglePick(genrePicks, name))} />
     <FilterCombobox
@@ -216,7 +265,7 @@
     />
     <label>
       <span class="field-label">Année</span>
-      <input class="input" type="number" min="1940" max="2100" placeholder="Toutes" bind:value={year} />
+      <input class="input" type="number" min="1940" max="2100" placeholder="Toutes" bind:value={year} onkeydown={commitOnEnter} />
     </label>
     {#if type === 'ANIME'}
       <label>
@@ -250,6 +299,7 @@
   </div>
 
   <ListStatusFilter {type} bind:choices={listChoices} />
+  <FriendListsFilter {type} {friendLists} />
 
   {#if genrePicks.length || tagPicks.length}
     <div class="picked">
@@ -315,6 +365,13 @@
     grid-template-columns: minmax(200px, 2fr) repeat(auto-fit, minmax(120px, 1fr));
     gap: var(--space3);
     margin-bottom: var(--space5);
+  }
+
+  .pending {
+    color: var(--textSoft);
+    font-family: var(--fontHand);
+    font-weight: 400;
+    text-transform: none;
   }
 
   .is-stale {

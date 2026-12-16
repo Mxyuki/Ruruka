@@ -4,6 +4,7 @@
   import Toggle from '../../components/Toggle.svelte';
   import type { SettingsPatch } from '../../lib/bridge';
   import { session } from '../../state/session.svelte';
+  import DateOrderCard from './DateOrderCard.svelte';
   import ThemeCard from './ThemeCard.svelte';
   import UpdateCard from './UpdateCard.svelte';
 
@@ -42,6 +43,8 @@
     {/each}
   </div>
 </section>
+
+<DateOrderCard {update} />
 
 <!-- Fenêtre et démarrage -->
 <section class="card settings-card" style:--accent="var(--colorMauve)">

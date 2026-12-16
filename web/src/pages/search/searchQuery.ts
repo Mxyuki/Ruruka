@@ -13,6 +13,10 @@ export interface SearchState {
   status?: MediaStatus;
   sort: MediaSort;
   listChoices: ListChoice[];
+  /** AniList names of the friends whose lists filter the results. */
+  friendNames: string[];
+  /** What those friends may have done with a media for it to stay. */
+  friendChoices: ListChoice[];
   /** The last AniList page shown, so "Voir plus" results come back too. */
   page: number;
 }
@@ -20,6 +24,7 @@ export interface SearchState {
 export const defaultSort: MediaSort = 'POPULARITY_DESC';
 
 const listChoiceValues: ListChoice[] = [...listStatuses, 'NONE'];
+const readChoices = (value: string | null) => (value?.split(',') ?? []).filter((choice): choice is ListChoice => listChoiceValues.includes(choice as ListChoice));
 const excludedPrefix = '-';
 const rankSuffix = /^(.+):(\d{1,3})$/;
 
@@ -50,7 +55,9 @@ export function readSearchState(query: URLSearchParams): SearchState {
     status: optional('status'),
     sort: optional<MediaSort>('sort') ?? defaultSort,
     page: Math.max(1, Number(query.get('page')) || 1),
-    listChoices: (query.get('list')?.split(',') ?? []).filter((value): value is ListChoice => listChoiceValues.includes(value as ListChoice)),
+    listChoices: readChoices(query.get('list')),
+    friendNames: query.get('friends')?.split(',').filter(Boolean) ?? [],
+    friendChoices: readChoices(query.get('friendList')),
   };
 }
 
@@ -65,6 +72,10 @@ export function writeSearchState(state: SearchState): URLSearchParams {
   if (state.status) query.set('status', state.status);
   if (state.sort !== defaultSort) query.set('sort', state.sort);
   if (state.listChoices.length) query.set('list', state.listChoices.join(','));
+  if (state.friendNames.length) {
+    query.set('friends', state.friendNames.join(','));
+    query.set('friendList', state.friendChoices.join(','));
+  }
   if (state.page > 1) query.set('page', String(state.page));
   return query;
 }

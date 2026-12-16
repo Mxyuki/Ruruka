@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { AnimeSong } from '../../api/anisongdb';
   import Icon from '../../components/Icon.svelte';
   import { formatClock } from '../../lib/format';
@@ -23,12 +24,16 @@
   const sources = $derived(
     (
       [
-        ['audio', 'Écouter', 'music', fileUrl(song.audioFile)],
-        ['videoHq', 'Vidéo HQ', 'tv', fileUrl(song.videoHqFile)],
+        ['audio', 'MP3', 'music', fileUrl(song.audioFile)],
         ['videoMq', 'Vidéo MQ', 'tv', fileUrl(song.videoMqFile)],
+        ['videoHq', 'Vidéo HQ', 'tv', fileUrl(song.videoHqFile)],
       ] as const
     ).filter(([, , , url]) => url),
   );
+  // <-- Le lecteur démarre au volume des réglages, posé avant la lecture automatique : jamais à fond par surprise -->
+  const startAtSavedVolume = (player: HTMLMediaElement) => {
+    player.volume = untrack(() => session.settings?.songVolumePercent ?? 75) / 100;
+  };
   const playingUrl = $derived(playing ? sources.find(([source]) => source === playing)?.[3] : null);
   const credits = $derived(
     [song.composer && `Composition : ${song.composer}`, song.arranger && song.arranger !== song.composer && `Arrangement : ${song.arranger}`]
@@ -65,9 +70,9 @@
   {#if playingUrl}
     <div class="player">
       {#if playing === 'audio'}
-        <audio src={playingUrl} controls autoplay></audio>
+        <audio src={playingUrl} controls autoplay {@attach startAtSavedVolume}></audio>
       {:else}
-        <video src={playingUrl} controls autoplay playsinline><track kind="captions" /></video>
+        <video src={playingUrl} controls autoplay playsinline {@attach startAtSavedVolume}><track kind="captions" /></video>
       {/if}
     </div>
   {/if}

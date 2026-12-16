@@ -1,7 +1,7 @@
 <script lang="ts">
   import { partnerKey } from '../../lib/groupWatchNote';
   import type { OtherCandidate } from './crossCheck';
-  import PartnerDot from './PartnerDot.svelte';
+  import PartnerDot from '../../components/PartnerDot.svelte';
 
   interface Props {
     candidates: OtherCandidate[];

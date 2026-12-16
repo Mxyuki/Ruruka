@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PartnerDot from './PartnerDot.svelte';
+  import PartnerDot from '../../components/PartnerDot.svelte';
   import type { PersonChoice, StatusFilter, WatchSort } from './watchList';
 
   interface Props {

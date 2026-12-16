@@ -6,8 +6,8 @@
   import { forbiddenNameCharacters, partnerKey, type Partner } from '../../lib/groupWatchNote';
   import { sharedWatches } from '../../state/sharedWatches.svelte';
   import { toasts } from '../../state/toasts.svelte';
-  import FriendNameField from './FriendNameField.svelte';
-  import PartnerDot from './PartnerDot.svelte';
+  import FriendNameField from '../../components/FriendNameField.svelte';
+  import PartnerDot from '../../components/PartnerDot.svelte';
   import RewriteProgress from './RewriteProgress.svelte';
   import { formatRewriteTime, rewritePaceNote } from './rewriteTime';
 

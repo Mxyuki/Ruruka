@@ -4,7 +4,7 @@
   import type { Partner } from '../../lib/groupWatchNote';
   import { mediaPath, userPath, userSectionPath } from '../../lib/routes';
   import { session } from '../../state/session.svelte';
-  import PartnerDot from './PartnerDot.svelte';
+  import PartnerDot from '../../components/PartnerDot.svelte';
   import { formatDate, formatDays, formatWatchTime, type PersonStats } from './recap';
 
   interface Props {

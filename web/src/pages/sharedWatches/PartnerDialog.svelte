@@ -6,7 +6,7 @@
   import { partnerKey, type Partner } from '../../lib/groupWatchNote';
   import { sharedWatches } from '../../state/sharedWatches.svelte';
   import { toasts } from '../../state/toasts.svelte';
-  import PartnerDot from './PartnerDot.svelte';
+  import PartnerDot from '../../components/PartnerDot.svelte';
   import PartnerFinder from './PartnerFinder.svelte';
   import { peopleOf } from './watchList';
 

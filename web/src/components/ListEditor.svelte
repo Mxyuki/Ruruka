@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { listStatuses, type FuzzyDate, type ListEntryChanges, type MediaSummary } from '../api/types';
+  import { listStatuses, type ListEntryChanges, type MediaSummary } from '../api/types';
   import { airedEpisodeCount, formatListStatus } from '../lib/format';
   import { mediaList, totalUnits } from '../state/mediaList.svelte';
   import { session } from '../state/session.svelte';
   import { toasts } from '../state/toasts.svelte';
   import CustomListPicker from './CustomListPicker.svelte';
+  import DateField from './DateField.svelte';
   import Modal from './Modal.svelte';
   import NumberStepper from './NumberStepper.svelte';
   import ScoreInput from './ScoreInput.svelte';
@@ -45,16 +46,6 @@
     if (!entry) return emptyDraft();
     const { status, progress, score, repeat, notes, startedAt, completedAt } = entry;
     return { status, progress, score, repeat, private: entry.private, notes: notes ?? '', startedAt, completedAt };
-  }
-
-  const toInputDate = (date: FuzzyDate) =>
-    date.year && date.month && date.day
-      ? `${date.year}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`
-      : '';
-
-  function fromInputDate(value: string): FuzzyDate {
-    const [year, month, day] = value.split('-').map(Number);
-    return value ? { year: year ?? null, month: month ?? null, day: day ?? null } : { year: null, month: null, day: null };
   }
 
   async function save() {
@@ -111,15 +102,15 @@
       <NumberStepper label="revisionnages" value={draft.repeat} onchange={(value) => (draft.repeat = value)} />
     </div>
 
-    <label class="field">
+    <div class="field">
       <span class="field-label">Commencé le</span>
-      <input class="input" type="date" value={toInputDate(draft.startedAt)} onchange={(event) => (draft.startedAt = fromInputDate(event.currentTarget.value))} />
-    </label>
+      <DateField label="Commencé le" value={draft.startedAt} onchange={(date) => (draft.startedAt = date)} />
+    </div>
 
-    <label class="field">
+    <div class="field">
       <span class="field-label">Terminé le</span>
-      <input class="input" type="date" value={toInputDate(draft.completedAt)} onchange={(event) => (draft.completedAt = fromInputDate(event.currentTarget.value))} />
-    </label>
+      <DateField label="Terminé le" value={draft.completedAt} onchange={(date) => (draft.completedAt = date)} />
+    </div>
 
     <div class="field wide">
       <span class="field-label">Listes perso</span>

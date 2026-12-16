@@ -35,6 +35,8 @@
   import { updates } from './state/updates.svelte';
 
   const maxLinkLabelLength = 80;
+  // <-- Les pages restent dans l'ordre d'ouverture : réorganiser les onglets ne déplace pas leur page, qui perdrait son défilement -->
+  const panesInOpeningOrder = $derived([...router.tabs].sort((first, second) => first.id - second.id));
   const loadedTabIds = $derived(router.loadedTabIds(session.settings?.loadedTabCount ?? 5));
 
   async function openOnAniList(path: string) {
@@ -156,7 +158,7 @@
             <TabBar {loadedTabIds} />
           {/if}
           <main>
-            {#each router.tabs as tab (tab.id)}
+            {#each panesInOpeningOrder as tab (tab.id)}
               {#if loadedTabIds.has(tab.id)}
                 <TabPane {tab} isShown={tab === router.activeTab} />
               {/if}

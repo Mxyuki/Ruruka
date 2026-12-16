@@ -4,6 +4,7 @@
   import { session } from '../../state/session.svelte';
   import ProfileVideoCard from './ProfileVideoCard.svelte';
   import SectionOrderDialog from './SectionOrderDialog.svelte';
+  import VolumeSlider from './VolumeSlider.svelte';
 
   interface Props {
     update: (patch: SettingsPatch) => Promise<void>;
@@ -35,6 +36,13 @@
   <p class="settings-hint">Choisis dans quel ordre s’affichent le résumé, les épisodes, le fil des indices, la bande-son…</p>
   <button class="btn" type="button" onclick={() => (isSectionOrderOpen = true)}>Configurer l’ordre des sections</button>
   {#if hasCustomOrder}<span class="faint custom-order">Ordre personnalisé</span>{/if}
+</section>
+
+<!-- Volume de départ des génériques -->
+<section class="card settings-card" style:--accent="var(--colorStar)">
+  <h2 class="note-label">Bande-son</h2>
+  <p class="settings-hint">Le volume auquel démarrent les openings et endings (MP3 ou vidéo) de « La bande-son », pour ménager tes oreilles.</p>
+  <VolumeSlider label="Volume de départ des chansons" value={session.settings?.songVolumePercent ?? 75} onsave={(songVolumePercent) => update({ songVolumePercent })} />
 </section>
 
 <!-- Combien d'onglets restent chargés -->

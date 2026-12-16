@@ -12,7 +12,7 @@
   import { crossCheckRewrites, entriesNamingViewer, findSharedWatches, friendAsPartner, otherCandidates, type CrossCheckFind } from './crossCheck';
   import CrossCheckMembers from './CrossCheckMembers.svelte';
   import CrossCheckPicks from './CrossCheckPicks.svelte';
-  import FriendNameField from './FriendNameField.svelte';
+  import FriendNameField from '../../components/FriendNameField.svelte';
   import RewriteProgress from './RewriteProgress.svelte';
   import { formatRewriteTime, rewritePaceNote } from './rewriteTime';
 

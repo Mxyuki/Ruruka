@@ -4,7 +4,7 @@
   import { formatListStatus, formatUserScore, statusColor } from '../../lib/format';
   import { mediaPath } from '../../lib/routes';
   import { session } from '../../state/session.svelte';
-  import PartnerDot from './PartnerDot.svelte';
+  import PartnerDot from '../../components/PartnerDot.svelte';
   import { daysSince, formatDate, formatDays, periodOf, type Watcher } from './recap';
   import WatchersTable from './WatchersTable.svelte';
 

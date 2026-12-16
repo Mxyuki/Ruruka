@@ -15,6 +15,8 @@
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
   import ListRow from './ListRow.svelte';
+  import { anySeason, isInSeasonRange, isSeasonRangeSet } from './seasonRange';
+  import SeasonRangeFilter from './SeasonRangeFilter.svelte';
 
   type SortKey = 'updated' | 'title' | 'score' | 'progress';
   type ViewMode = 'rows' | 'grid';
@@ -34,6 +36,8 @@
   let sortKey = $state<SortKey>('updated');
   let viewMode = $state<ViewMode>('rows');
   let editing = $state<MediaSummary | null>(null);
+  // <-- La saison de sortie arrive déjà avec la liste : filtrer par période ne coûte aucun appel -->
+  let seasonRange = $state(anySeason);
 
   $effect(() => {
     if (isOwnList) {
@@ -59,7 +63,9 @@
   );
   const typeLabel = $derived(type === 'ANIME' ? 'anime' : 'manga');
   const isInList = (entry: PublicListEntry, name: string) => Boolean(entry.customLists?.some((list) => list.name === name && list.enabled));
-  const listCounts = $derived(Object.fromEntries(customLists.map((name) => [name, allEntries.filter((entry) => isInList(entry, name)).length])));
+  // <-- Les compteurs des onglets suivent la période choisie ; l'en-tête garde le total du dossier -->
+  const periodEntries = $derived(allEntries.filter((entry) => isInSeasonRange(entry.media, seasonRange)));
+  const listCounts = $derived(Object.fromEntries(customLists.map((name) => [name, periodEntries.filter((entry) => isInList(entry, name)).length])));
 
   function matchesTab(entry: PublicListEntry): boolean {
     if (activeStatus === 'ALL') return true;
@@ -67,9 +73,10 @@
     return entry.status === activeStatus;
   }
 
-  const counts = $derived(
-    Object.fromEntries(listStatuses.map((status) => [status, allEntries.filter((entry) => entry.status === status).length])),
-  );
+  const countByStatus = (entries: PublicListEntry[]) =>
+    Object.fromEntries(listStatuses.map((status) => [status, entries.filter((entry) => entry.status === status).length]));
+  const counts = $derived(countByStatus(allEntries));
+  const periodCounts = $derived(countByStatus(periodEntries));
 
   const sorters: Record<SortKey, (a: PublicListEntry, b: PublicListEntry) => number> = {
     updated: (a, b) => b.updatedAt - a.updatedAt,
@@ -80,7 +87,7 @@
 
   const visibleEntries = $derived.by(() => {
     const query = normalizeForMatch(filter);
-    return allEntries
+    return periodEntries
       .filter((entry) => matchesTab(entry))
       .filter((entry) => !query || searchableTitles(entry).some((title) => normalizeForMatch(title).includes(query)))
       .sort(sorters[sortKey]);
@@ -113,13 +120,13 @@
   <div class="toolbar">
     <div class="tabs" role="tablist">
       <button class="chip" class:is-active={activeStatus === 'ALL'} type="button" onclick={() => (activeStatus = 'ALL')}>
-        Tout <span class="count">{allEntries.length}</span>
+        Tout <span class="count">{periodEntries.length}</span>
       </button>
       {#each listStatuses as status (status)}
         {#if counts[status]}
           <button class="chip" class:is-active={activeStatus === status} type="button" onclick={() => (activeStatus = status)}>
             <span class="dot" style:background={statusColor(status)}></span>
-            {formatListStatus(status, type)} <span class="count">{counts[status]}</span>
+            {formatListStatus(status, type)} <span class="count">{periodCounts[status]}</span>
           </button>
         {/if}
       {/each}
@@ -144,10 +151,14 @@
     </div>
   </div>
 
+  {#if type === 'ANIME'}
+    <SeasonRangeFilter bind:range={seasonRange} />
+  {/if}
+
   {#if !isLoaded}
     <LoadingState />
   {:else if !visibleEntries.length}
-    <EmptyState title="Aucun dossier ici" message={filter ? 'Rien ne correspond à ta recherche.' : 'Cette partie de la liste est vide.'} />
+    <EmptyState title="Aucun dossier ici" message={filter || isSeasonRangeSet(seasonRange) ? 'Rien ne correspond à ta recherche.' : 'Cette partie de la liste est vide.'} />
   {:else}
     {#each entryGroups as group (group.title)}
       {#if group.title}<h2 class="note-label group-title">{group.title} <span class="count">{group.entries.length}</span></h2>{/if}

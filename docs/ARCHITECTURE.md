@@ -91,7 +91,7 @@ site/                        static page behind the Discord button and shared li
 web/src/
   main.ts, App.svelte        bootstrap, shell layout, router outlet
   styles/                    tokens.css (theme), base.css (reset + primitives)
-  lib/                       helpers with no app state: bridge, router, routes, format, html, markdown, aboutTemplate, spoilers, searchSite, titleMatch, watchCode, filterPicks
+  lib/                       helpers with no app state: bridge, router, routes, reorder, dateFields, format, html, markdown, aboutTemplate, spoilers, searchSite, titleMatch, watchCode, filterPicks
   api/                       client.ts (fetch, throttle, errors), cache.ts, types.ts, anisongdb.ts (anime songs, not AniList), mangaSite.ts, watchRelay.ts (group watch relay)
     queries/                 GraphQL documents + typed fetchers, one file per domain
   state/                     .svelte.ts stores: session (viewer + settings), mediaList, library, playback, liveAbout, groupWatch (live sessions), sharedWatches (group watch tracking), updates, ffmpeg, toasts
@@ -423,6 +423,21 @@ lowest chosen percentage and checks stricter tags on the returned `tags { rank }
 three AniList pages to fill one page of results. Cards show the viewer's list status, and « Ma liste »
 keeps chosen statuses and/or media not on the list: AniList filters `onList` itself, the statuses are
 checked against `state/mediaList` through `browseMedia`'s `keep` test, with the same page filling.
+The title and year fields search after 3 s without typing, or at once on Enter: each keystroke would otherwise cost a request.
+« Séance entre amis » (`pages/search/friendLists.svelte.ts`) adds friends' AniList names; each list is read once as media id → status
+(`fetchListStatuses`, one request, cached 10 minutes, private entries left out) and joins the same `keep` test: a media stays only if,
+for every friend, its status (or « pas dans leur liste ») is among the ticked ones, À voir and absent by default. The names travel in Explorer's address.
+
+**List period.** On « Mes anime », `pages/list/SeasonRangeFilter.svelte` keeps one season or a range of seasons (either end open, a season
+left on « Toute l'année » covering the year), from the `season` and `seasonYear` already loaded with the list, so it costs no request
+(`pages/list/seasonRange.ts`). The status counts follow the period.
+
+**Date fields.** `components/DateField.svelte` replaces `<input type="date">` in the list editor: one box per day, month and year, in the
+order of `AppSettings.DateFieldOrder` (day / month / year by default, rearranged by dragging in Settings → Général). The boxes keep what is
+typed, so a half-written date is never wiped, and AniList's partial dates (a year alone) are allowed.
+
+**Song volume.** The players of « La bande-son » start at `AppSettings.SongVolumePercent` (75 % by default, Settings → Pages), and the
+sources are offered from the lightest up: MP3, video MQ, video HQ.
 
 **Tabs.** `lib/router.svelte.ts` holds the tabs; each `Tab` keeps its own history (`entries`, `index`), so the
 title bar's « Retour » button and the mouse back and forward buttons move inside the shown tab only. The address bar
@@ -432,7 +447,8 @@ image) and loaded only once shown: a media page costs 3 or 4 requests, so ten ta
 rate limit, whose 429 answers lack CORS headers and reach the UI as a network error; the bar (`components/tabs/TabBar.svelte`) appears
 from two tabs, scrolls sideways past a readable width, lists every tab with a name filter from seven tabs on
 (`TabList.svelte`), closes one with its cross or a middle click, and « Les autres » keeps only the leftmost one.
-Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+W work while no modal dialog is open. Tabs are forgotten when the app quits.
+Tabs are reordered by dragging one onto another (`router.move`); the panes stay in opening order in the DOM, since moving a
+scrolling box would lose its scroll. Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+W work while no modal dialog is open. Tabs are forgotten when the app quits.
 Each loaded tab is its own scrolling box (`TabPane.svelte`), kept mounted and hidden (`visibility: hidden`, `inert`)
 behind the shown one, so switching keeps the page, its filters and its scroll. Only the leftmost tab, the shown one and
 the `AppSettings.LoadedTabCount` most recently shown (5 by default, Settings → Pages) stay mounted; the others unmount

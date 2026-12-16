@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fetchRelation, type SocialUser } from '../../api/queries/social';
-  import { session } from '../../state/session.svelte';
-  import { toasts } from '../../state/toasts.svelte';
+  import { fetchRelation, type SocialUser } from '../api/queries/social';
+  import { session } from '../state/session.svelte';
+  import { toasts } from '../state/toasts.svelte';
   import PartnerDot from './PartnerDot.svelte';
 
   interface Props {

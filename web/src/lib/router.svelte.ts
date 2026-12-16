@@ -1,4 +1,5 @@
 import { getContext, setContext, type Component } from 'svelte';
+import { moveItem } from './reorder';
 
 export type RouteParams = Record<string, string>;
 
@@ -137,6 +138,13 @@ class Router {
     if (!wasActive) return;
     const neighbour = this.tabs[index] ?? this.tabs[index - 1];
     if (neighbour) this.activate(neighbour.id);
+  }
+
+  /** Puts the tab at `toIndex` in the bar, the others shifted; the shown tab stays shown. */
+  move(tabId: number, toIndex: number): void {
+    const fromIndex = this.tabs.findIndex((tab) => tab.id === tabId);
+    if (fromIndex < 0 || fromIndex === toIndex) return;
+    this.tabs = moveItem(this.tabs, fromIndex, toIndex);
   }
 
   /** Keeps only the leftmost tab. */

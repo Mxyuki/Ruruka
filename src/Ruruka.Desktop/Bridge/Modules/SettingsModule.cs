@@ -17,6 +17,7 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
     private const int MaxClipPresets = 30;
     private const int MaxScreenNameLength = 64;
     private const int MaxLoadedTabCount = 20;
+    private static readonly string[] DateParts = ["day", "month", "year"];
 
     // AniList caps custom list names at 50 characters.
     private const int MaxCustomListNameLength = 50;
@@ -77,6 +78,14 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
         if (patch.ProfileVideoVolumePercent is < 0 or > 100)
         {
             throw new BridgeException("Le volume des vidéos va de 0 à 100 %.");
+        }
+        if (patch.SongVolumePercent is < 0 or > 100)
+        {
+            throw new BridgeException("Le volume des chansons va de 0 à 100 %.");
+        }
+        if (patch.DateFieldOrder is { } dateOrder && (dateOrder.Count != DateParts.Length || DateParts.Any(part => !dateOrder.Contains(part))))
+        {
+            throw new BridgeException("Ordre des dates invalide : jour, mois et année doivent y être une fois chacun.");
         }
         if (patch.PlayerVolumePercent is < 0 or > Player.PlaybackOptions.MaxVolumePercent)
         {

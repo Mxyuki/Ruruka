@@ -88,9 +88,9 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   AniList se met à jour toute seule (toutes les 15 secondes), puis repasse au repos quand tu
   fermes mpv ou Ruruka.
 - **La bande-son de chaque anime.** Sur la fiche d'un anime, déroule « La bande-son » : tous
-  les openings, endings et chansons (grâce à [AnisongDB](https://anisongdb.com)), à écouter ou
-  à regarder en vidéo HQ / MQ sans quitter Ruruka, une fois le serveur des fichiers indiqué dans
-  **Réglages → Sites**.
+  les openings, endings et chansons (grâce à [AnisongDB](https://anisongdb.com)), à écouter en MP3 ou
+  à regarder en vidéo MQ / HQ sans quitter Ruruka, une fois le serveur des fichiers indiqué dans
+  **Réglages → Sites**. Le volume de départ (75 % d'origine) se règle dans **Réglages → Pages**.
 - **Lire tes manga dans Ruruka.** Indique un site de lecture compatible dans **Réglages → Sites** :
   sur la fiche d'un manga, le bouton « Chapitres » liste les chapitres
   dans ta langue, avec chaque équipe de traduction, et les ouvre dans un lecteur page par page
@@ -111,10 +111,16 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
 - **Une recherche poussée.** Dans Explorer, combine plusieurs genres et mots-clés, exclus-en
   d'un clic, et règle pour chaque mot-clé son pourcentage minimum. Chaque carte affiche ton
   statut, et le filtre « Ma liste » ne garde que tes anime en cours, résolus, à voir… ou ceux
-  que tu n'as pas encore.
+  que tu n'as pas encore. La recherche part après 3 secondes sans taper, ou tout de suite avec Entrée.
+- **Trouver quoi regarder ensemble.** Dans Explorer, déroule « Séance entre amis » et ajoute les
+  pseudos AniList de tes amis : seuls restent les anime qu'aucun d'eux n'a commencés (dans leurs
+  « À voir » ou absents de leur liste, ou les cases que tu choisis).
 - **Les listes des autres.** Depuis un profil, ouvre sa liste d'anime ou de manga, avec les
   mêmes onglets, filtres et tris que la tienne. Dans ta liste, les anime en diffusion passent
-  en premier.
+  en premier, et le filtre « Sortie » garde une saison ou une période (par exemple tes « À voir »
+  sortis avant 2000).
+- **Des dates faciles à écrire.** Les dates de début et de fin d'un anime s'écrivent case par case,
+  dans l'ordre de ton choix (Jour / Mois / Année d'origine, à réorganiser dans **Réglages → Général**).
 - **Le dossier d'un ami.** Depuis son profil, ses onglets **Social** (qui il suit, qui le suit,
   avec un filtre « en commun avec toi »), **Stats** (notes, années, genres, tags, studios,
   seiyuu…) et **Critiques**.
@@ -149,7 +155,7 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   Quand tu tapes un pseudo, tes suivis sont proposés d'abord pour viser la bonne personne. Ruruka
   économise les requêtes AniList et, s'il atteint la limite, Mashutan affiche le temps d'attente.
 - **Des onglets.** Clic molette sur un anime, un personnage ou un profil : il s'ouvre dans un nouvel
-  onglet en haut, sans quitter la page où tu étais. « Les autres » ferme tout sauf le premier, et
+  onglet en haut, sans quitter la page où tu étais. Fais-les glisser pour les ranger. « Les autres » ferme tout sauf le premier, et
   Ctrl+Tab / Ctrl+W marchent aussi. Ctrl+clic ouvre toujours la page AniList.
 - **Carnet de jour ou de nuit.** Thème clair, sombre, qui suit Windows, ou qui change selon
   l'heure (carnet de jour et carnet de nuit aux heures que tu choisis).

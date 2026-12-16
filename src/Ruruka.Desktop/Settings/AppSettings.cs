@@ -78,6 +78,12 @@ public sealed record AppSettings
     /// <summary>Volume (in %) of a profile video when it gets the sound.</summary>
     public int ProfileVideoVolumePercent { get; init; } = 30;
 
+    /// <summary>Volume (in %) an anime song starts at in the media page's players.</summary>
+    public int SongVolumePercent { get; init; } = 75;
+
+    /// <summary>The order of the day, month and year boxes of date fields ("day", "month", "year").</summary>
+    public IReadOnlyList<string> DateFieldOrder { get; init; } = ["day", "month", "year"];
+
     /// <summary>How far into an episode (in %) playback must reach before it counts as watched.</summary>
     public int EpisodeCompletionPercent { get; init; } = 85;
 
@@ -144,6 +150,8 @@ public sealed record AppSettings
         IsProfileVideoAutoplayed,
         IsProfileVideoSoundOn,
         ProfileVideoVolumePercent,
+        SongVolumePercent,
+        DateFieldOrder,
         EpisodeCompletionPercent,
         MinimumWatchedPercent,
         CompareCacheMinutes,
@@ -189,6 +197,8 @@ public sealed record PublicSettings(
     bool IsProfileVideoAutoplayed,
     bool IsProfileVideoSoundOn,
     int ProfileVideoVolumePercent,
+    int SongVolumePercent,
+    IReadOnlyList<string> DateFieldOrder,
     int EpisodeCompletionPercent,
     int MinimumWatchedPercent,
     int CompareCacheMinutes,
@@ -233,6 +243,10 @@ public sealed record SettingsPatch
     public bool? IsProfileVideoAutoplayed { get; init; }
     public bool? IsProfileVideoSoundOn { get; init; }
     public int? ProfileVideoVolumePercent { get; init; }
+    public int? SongVolumePercent { get; init; }
+
+    /// <summary>"day", "month" and "year", each once, in the order the boxes appear.</summary>
+    public IReadOnlyList<string>? DateFieldOrder { get; init; }
     public int? EpisodeCompletionPercent { get; init; }
     public int? MinimumWatchedPercent { get; init; }
     public int? CompareCacheMinutes { get; init; }

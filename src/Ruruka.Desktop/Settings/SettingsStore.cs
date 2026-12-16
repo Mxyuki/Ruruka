@@ -38,6 +38,8 @@ public sealed class SettingsStore
         IsProfileVideoAutoplayed = patch.IsProfileVideoAutoplayed ?? settings.IsProfileVideoAutoplayed,
         IsProfileVideoSoundOn = patch.IsProfileVideoSoundOn ?? settings.IsProfileVideoSoundOn,
         ProfileVideoVolumePercent = patch.ProfileVideoVolumePercent ?? settings.ProfileVideoVolumePercent,
+        SongVolumePercent = patch.SongVolumePercent ?? settings.SongVolumePercent,
+        DateFieldOrder = patch.DateFieldOrder ?? settings.DateFieldOrder,
         EpisodeCompletionPercent = patch.EpisodeCompletionPercent ?? settings.EpisodeCompletionPercent,
         MinimumWatchedPercent = patch.MinimumWatchedPercent ?? settings.MinimumWatchedPercent,
         CompareCacheMinutes = patch.CompareCacheMinutes ?? settings.CompareCacheMinutes,

@@ -40,6 +40,43 @@
     router.close(tab.id);
   }
 
+  // <-- Glisser un onglet sur un autre lui prend sa place, comme dans un navigateur -->
+  let draggedTabId = $state<number | null>(null);
+  let overTabId = $state<number | null>(null);
+
+  function startDrag(event: DragEvent, tab: Tab) {
+    draggedTabId = tab.id;
+    if (!event.dataTransfer) return;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', labelOf(tab));
+  }
+
+  function hover(event: DragEvent, tab: Tab) {
+    if (draggedTabId === null) return;
+    event.preventDefault();
+    overTabId = tab.id;
+  }
+
+  // <-- Un onglet venu de la droite se pose avant la cible, un onglet venu de la gauche après -->
+  function dropSideOf(tab: Tab): 'before' | 'after' | null {
+    if (overTabId !== tab.id || draggedTabId === null || draggedTabId === tab.id) return null;
+    const draggedIndex = router.tabs.findIndex((candidate) => candidate.id === draggedTabId);
+    return draggedIndex > router.tabs.indexOf(tab) ? 'before' : 'after';
+  }
+
+  function endDrag() {
+    draggedTabId = null;
+    overTabId = null;
+  }
+
+  function drop(event: DragEvent, target: Tab) {
+    const movedId = draggedTabId;
+    endDrag();
+    if (movedId === null) return;
+    event.preventDefault();
+    router.move(movedId, router.tabs.indexOf(target));
+  }
+
   // <-- Raccourcis : Ctrl+Tab, Ctrl+Maj+Tab, Ctrl+W -->
   function onKeydown(event: KeyboardEvent) {
     // <-- Une fenêtre modale cachée avec son onglet rendrait toute l'app inerte -->
@@ -66,7 +103,16 @@
         class="tab"
         class:is-active={isActive}
         class:is-asleep={!loadedTabIds.has(tab.id)}
+        class:is-dragged={draggedTabId === tab.id}
+        class:is-drop-before={dropSideOf(tab) === 'before'}
+        class:is-drop-after={dropSideOf(tab) === 'after'}
         data-tab-id={tab.id}
+        draggable="true"
+        ondragstart={(event) => startDrag(event, tab)}
+        ondragover={(event) => hover(event, tab)}
+        ondragleave={() => (overTabId = overTabId === tab.id ? null : overTabId)}
+        ondrop={(event) => drop(event, tab)}
+        ondragend={endDrag}
         style:--tint={tintOf(tab)}
         style:--tilt={tiltOf(tab)}
         title={loadedTabIds.has(tab.id) ? label : `${label} (en veille, se recharge à l’ouverture)`}
@@ -74,7 +120,7 @@
         role="presentation"
       >
         <button class="tab-open" type="button" role="tab" aria-selected={isActive} onclick={() => router.activate(tab.id)}>
-          {#if tab.current.imageUrl}<img src={tab.current.imageUrl} alt="" loading="lazy" />{/if}
+          {#if tab.current.imageUrl}<img src={tab.current.imageUrl} alt="" loading="lazy" draggable="false" />{/if}
           <span class="tab-label">{label}</span>
         </button>
         <button class="tab-close" type="button" aria-label="Fermer {label}" onclick={() => router.close(tab.id)}>
@@ -179,6 +225,19 @@
     opacity: 0.85;
     transform: rotate(4deg);
     pointer-events: none;
+  }
+
+  .tab.is-dragged {
+    opacity: 0.45;
+  }
+
+  /* <-- Trait fraise à l'endroit où l'onglet glissé va se poser --> */
+  .tab.is-drop-before {
+    box-shadow: -4px 0 0 var(--colorStrawberry);
+  }
+
+  .tab.is-drop-after {
+    box-shadow: 4px 0 0 var(--colorStrawberry);
   }
 
   .tab.is-asleep {
