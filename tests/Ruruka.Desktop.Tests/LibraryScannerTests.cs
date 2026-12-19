@@ -68,6 +68,16 @@ public sealed class LibraryScannerTests : IDisposable
         Assert.Equal("Bocchi the Rock", folder.Name);
     }
 
+    [Fact]
+    public void LoneUnnumberedVideo_IsEpisodeOne()
+    {
+        AddVideo("Chou Kaguya Hime", "Cosmic Princess Kaguya! (2026) MULTi 1080p WEB AV1 E-AC-3 -Tsundere-Raws (NF).mkv");
+
+        var folder = Assert.Single(LibraryScanner.Scan(_root));
+
+        Assert.Equal(1, Assert.Single(folder.Episodes).Number);
+    }
+
     private void AddVideo(string folder, string fileName)
     {
         var directory = Directory.CreateDirectory(Path.Combine(_root, folder));

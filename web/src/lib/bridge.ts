@@ -1,3 +1,4 @@
+import type { MediaListStatus } from '../api/types';
 import type { CropRect } from './cropRect';
 
 /** "system" follows the Windows app mode (light or dark); "schedule" switches at two times of day. */
@@ -56,6 +57,8 @@ export interface Settings {
   aboutTemplate: string;
   /** Media page section ids in the user's order; empty keeps the default order. */
   mediaSectionOrder: string[];
+  /** List statuses whose anime show in the home page's « Prêts à regarder » once their next episode is downloaded. */
+  readyStatuses: MediaListStatus[];
   /** Chapter translation language, such as "fr" or "pt-br". */
   mangaLanguage: string;
   theme: Theme;
@@ -95,7 +98,8 @@ export type DatePart = 'day' | 'month' | 'year';
 /** What the person looks at in Ruruka, as Discord shows it; `mediaId` gives the « Ouvrir dans Ruruka » button. */
 export interface BrowsingActivity {
   details: string;
-  state: string;
+  /** Null when the page fits in one line. */
+  state: string | null;
   imageUrl: string | null;
   mediaId: number | null;
   isListening: boolean;

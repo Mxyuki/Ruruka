@@ -82,7 +82,7 @@ internal static partial class ReleaseNameParser
     [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)|\{[^}]*\}|【[^】]*】")]
     private static partial Regex BracketGroup();
 
-    [GeneratedRegex(@"\b(?:\d{3,4}p|4k|[xh]\.?26[45]|hevc|avc|av1|10-?bit|8-?bit|hdr|bd(?:rip)?|blu-?ray|web(?:-?dl|-?rip)?|dual[ -]audio|multi[ -]?subs?|batch|complete|flac|aac|opus|eac3|ddp?\d?\.?\d?|remux|uncensored|collection|franchise|all seasons)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:\d{3,4}p|4k|[xh]\.?26[45]|hevc|avc|av1|10-?bit|8-?bit|hdr|bd(?:rip)?|blu-?ray|web(?:-?dl|-?rip)?|dual[ -]audio|multi[ -]?subs?|batch|complete|flac|aac|opus|(?:e-?)?ac-?3|dts(?:-hd)?|truehd|ddp?\d?\.?\d?|remux|uncensored|collection|franchise|all seasons)\b", RegexOptions.IgnoreCase)]
     private static partial Regex NoiseToken();
 
     [GeneratedRegex(@"\s[-–~]?\s*\d{1,4}\s*[-~]\s*\d{1,4}\s*$")]

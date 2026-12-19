@@ -48,6 +48,7 @@ public sealed class SettingsStore
         CalendarCovers = patch.CalendarCovers ?? settings.CalendarCovers,
         AboutTemplate = patch.AboutTemplate ?? settings.AboutTemplate,
         MediaSectionOrder = patch.MediaSectionOrder ?? settings.MediaSectionOrder,
+        ReadyStatuses = patch.ReadyStatuses?.Distinct().ToList() ?? settings.ReadyStatuses,
         MangaLanguage = patch.MangaLanguage ?? settings.MangaLanguage,
         Theme = patch.Theme ?? settings.Theme,
         ThemeLightFromMinute = patch.ThemeLightFromMinute ?? settings.ThemeLightFromMinute,

@@ -72,6 +72,9 @@ internal static class LibraryScanner
             .ThenBy(episode => episode.FileName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
+        // <-- Une seule vidéo sans numéro, c'est un film ou un épisode unique : elle devient l'épisode 1 -->
+        if (episodes is [{ Number: null } single]) episodes = [single with { Number = 1 }];
+
         return new LibraryFolder(name, directory.FullName, guessedTitle, episodes);
     }
 }

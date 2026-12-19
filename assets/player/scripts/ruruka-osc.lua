@@ -9,6 +9,11 @@ local volumeWidth = 170
 local volumeSliderMinWidth = 106
 local volumeButtonWidth = 40
 local volumeWheelStep = 2
+local barHeight = 104
+local barMargin = 22
+local subtitleGapAboveBar = 18
+-- Fond de la barre translucide (alpha ASS : 00 opaque, FF invisible) : la vidéo et les sous-titres restent devinables dessous
+local barFillAlpha = '50'
 
 local colors = {
     ink = '301E2B',
@@ -55,6 +60,7 @@ local state = {
     promptEpisode = nil,
     isPromptDismissed = false,
     isPromptActive = false,
+    subtitleLift = 0,
 }
 local hideTimer
 local refreshTimer
@@ -92,8 +98,10 @@ local function newCanvas()
     local lines = {}
     local canvas = {}
 
-    function canvas.path(path, color, alpha)
-        lines[#lines + 1] = string.format('{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H%s&\\p1}%s{\\p0}', color, alpha or '00', path)
+    -- cutout : un dessin dont la surface reste vide, pour ne pas assombrir un fond translucide posé par-dessus
+    function canvas.path(path, color, alpha, cutout)
+        local clip = cutout and string.format('\\iclip(%s)', cutout) or ''
+        lines[#lines + 1] = string.format('{\\an7\\pos(0,0)\\bord0\\shad0%s\\1c&H%s&\\1a&H%s&\\p1}%s{\\p0}', clip, color, alpha or '00', path)
     end
 
     function canvas.text(x, y, text, size, color, align, font)
@@ -135,12 +143,15 @@ local function iconPath(name, x, y, size)
 end
 
 -- <-- Le motif du carnet : contour d'encre et ombre pleine décalée, jamais de flou -->
-local function drawSticker(canvas, x0, y0, x1, y1, radius, unit, fill)
+-- Avec un fond translucide, l'encre est découpée sous le fond : seul le contour reste plein
+local function drawSticker(canvas, x0, y0, x1, y1, radius, unit, fill, fillAlpha)
     local shadow = 3 * unit
     local border = 2 * unit
-    canvas.path(roundedPath(x0 + shadow, y0 + shadow, x1 + shadow, y1 + shadow, radius), colors.ink)
-    canvas.path(roundedPath(x0 - border, y0 - border, x1 + border, y1 + border, radius + border), colors.ink)
-    canvas.path(roundedPath(x0, y0, x1, y1, radius), fill or colors.surface)
+    local face = roundedPath(x0, y0, x1, y1, radius)
+    local cutout = fillAlpha and face or nil
+    canvas.path(roundedPath(x0 + shadow, y0 + shadow, x1 + shadow, y1 + shadow, radius), colors.ink, nil, cutout)
+    canvas.path(roundedPath(x0 - border, y0 - border, x1 + border, y1 + border, radius + border), colors.ink, nil, cutout)
+    canvas.path(face, fill or colors.surface, fillAlpha)
 end
 
 local function addZone(x0, y0, x1, y1, zone)
@@ -174,15 +185,15 @@ local function labelWidth(text, size)
     return #text * size * 0.56
 end
 
-local function labelButton(canvas, x, y, height, text, unit, onClick, isActive)
+local function labelButton(canvas, x, y, height, text, unit, onClick, isActive, onWheel)
     local size = 21 * unit
     local width = labelWidth(text, size) + 24 * unit
-    local isHovered = addZone(x, y, x + width, y + height, { onClick = onClick })
+    local isHovered = addZone(x, y, x + width, y + height, { onClick = onClick, onWheel = onWheel })
     if isActive or isHovered then
         canvas.path(roundedPath(x, y, x + width, y + height, height / 2), isActive and colors.star or colors.surfaceHover)
     end
     canvas.text(x + width / 2, y + height / 2, text, size, isActive and colors.ink or colors.text, 5)
-    return width
+    return width, isHovered
 end
 
 local isCaptureEnabled = mp.get_opt('ruruka-capture') ~= 'no'
@@ -329,13 +340,41 @@ local function stepperRow(label, property, step, low, high, format)
     }
 end
 
+-- <-- Barre visible : les sous-titres montent au-dessus d'elle (sub-pos baisse), puis reviennent à la hauteur choisie -->
+-- La hauteur choisie est donc sub-pos plus ce décalage ; mpv refuse une valeur sous 0, d'où le décalage borné
+local function chosenSubtitleHeight()
+    return mp.get_property_number('sub-pos', 100) + state.subtitleLift
+end
+
+local function placeSubtitles(chosenHeight, lift)
+    lift = math.min(lift, chosenHeight)
+    state.subtitleLift = lift
+    mp.set_property_number('sub-pos', chosenHeight - lift)
+end
+
+local function liftSubtitles(lift)
+    local chosenHeight = chosenSubtitleHeight()
+    if math.min(lift, chosenHeight) == state.subtitleLift then return end
+    placeSubtitles(chosenHeight, lift)
+end
+
+local function subtitleHeightRow()
+    local chosenHeight = chosenSubtitleHeight()
+    return {
+        label = 'Hauteur sous-titres',
+        value = string.format('%.0f', chosenHeight),
+        onDecrease = function() placeSubtitles(clamp(chosenHeight - 2, 0, 150), state.subtitleLift) end,
+        onIncrease = function() placeSubtitles(clamp(chosenHeight + 2, 0, 150), state.subtitleLift) end,
+    }
+end
+
 local function settingsRows()
     return {
         stepperRow('Vitesse', 'speed', 0.25, 0.25, 3, '%.2f×'),
         stepperRow('Décalage sous-titres', 'sub-delay', 0.1, -30, 30, '%+.1f s'),
         stepperRow('Décalage audio', 'audio-delay', 0.1, -30, 30, '%+.1f s'),
         stepperRow('Taille sous-titres', 'sub-scale', 0.1, 0.3, 3, '%.1f'),
-        stepperRow('Hauteur sous-titres', 'sub-pos', 2, 0, 150, '%.0f'),
+        subtitleHeightRow(),
         {
             label = 'Toujours au-dessus',
             isSelected = mp.get_property_bool('ontop', false),
@@ -350,6 +389,38 @@ local menus = {
     chapters = { title = 'Chapitres', rows = chapterRows },
     settings = { title = 'Réglages', rows = settingsRows },
 }
+
+local function selectedTrackIndex(rows)
+    for index, row in ipairs(rows) do
+        if row.isSelected then return index end
+    end
+    return 0
+end
+
+-- <-- Molette sur « Sous-titres » ou « Audio » : passe au choix voisin de la liste, sans ouvrir le menu -->
+local function stepTrack(menuName, direction)
+    local rows = menus[menuName].rows()
+    if #rows == 0 then return end
+    local current = selectedTrackIndex(rows)
+    local target = clamp(current - direction, 1, #rows)
+    if target ~= current then rows[target].onClick() end
+end
+
+local function selectedTrackLabel(menuName)
+    local rows = menus[menuName].rows()
+    local row = rows[selectedTrackIndex(rows)]
+    return row and row.label or 'Aucune piste'
+end
+
+-- <-- Au survol de « Sous-titres » ou « Audio », une étiquette dit la piste en cours : la molette la change sous les yeux -->
+local function drawTrackHint(canvas, menuName, centerX, y, unit, maxX)
+    local text = truncate(selectedTrackLabel(menuName), 40)
+    local size = 19 * unit
+    local halfWidth = (labelWidth(text, size) + 28 * unit) / 2
+    local x = clamp(centerX, halfWidth + 8 * unit, maxX - halfWidth)
+    drawSticker(canvas, x - halfWidth, y - 34 * unit, x + halfWidth, y - 4 * unit, 10 * unit, unit)
+    canvas.text(x, y - 19 * unit, text, size, colors.text, 5)
+end
 
 local function drawStepper(canvas, row, x0, x1, y, height, unit)
     local buttonSize = height - 6 * unit
@@ -405,16 +476,16 @@ local function drawMenu(canvas, x1, bottom, unit)
 end
 
 local function drawBar(canvas, width, height, unit)
-    local margin = 22 * unit
+    local margin = barMargin * unit
     local barWidth = math.min(1120 * unit, width - 2 * margin)
-    local barHeight = 104 * unit
+    local shownBarHeight = barHeight * unit
     local x0 = (width - barWidth) / 2
     local x1 = x0 + barWidth
-    local y0 = height - barHeight - margin
+    local y0 = height - shownBarHeight - margin
     local isCompact = barWidth < 760 * unit
 
-    addZone(x0, y0, x1, y0 + barHeight, { isBar = true })
-    drawSticker(canvas, x0, y0, x1, y0 + barHeight, 22 * unit, unit)
+    addZone(x0, y0, x1, y0 + shownBarHeight, { isBar = true })
+    drawSticker(canvas, x0, y0, x1, y0 + shownBarHeight, 22 * unit, unit, nil, barFillAlpha)
 
     -- Première ligne : le temps et la frise de l'épisode
     local padding = 20 * unit
@@ -465,15 +536,19 @@ local function drawBar(canvas, width, height, unit)
     end
     local entries = {
         { name = 'settings', label = 'Réglages' },
-        { name = 'audio', label = 'Audio' },
-        { name = 'subtitles', label = isCompact and 'ST' or 'Sous-titres' },
+        { name = 'audio', label = 'Audio', isTrackList = true },
+        { name = 'subtitles', label = isCompact and 'ST' or 'Sous-titres', isTrackList = true },
     }
     local function buttonWidth(label)
         return labelWidth(label, 21 * unit) + 24 * unit
     end
+    local hint
     local function placeEntry(entry)
-        right = right - buttonWidth(entry.label)
-        labelButton(canvas, right, rowY, rowHeight, entry.label, unit, function() toggleMenu(entry.name) end, state.menu == entry.name)
+        local entryWidth = buttonWidth(entry.label)
+        right = right - entryWidth
+        local onWheel = entry.isTrackList and function(direction) stepTrack(entry.name, direction) end or nil
+        local _, isHovered = labelButton(canvas, right, rowY, rowHeight, entry.label, unit, function() toggleMenu(entry.name) end, state.menu == entry.name, onWheel)
+        if entry.isTrackList and isHovered and not state.menu then hint = { name = entry.name, centerX = right + entryWidth / 2 } end
         right = right - 6 * unit
     end
     for _, entry in ipairs(entries) do placeEntry(entry) end
@@ -486,16 +561,17 @@ local function drawBar(canvas, width, height, unit)
     state.volumeArea = nil
     if volumeRoom >= volumeButtonWidth * unit then drawVolume(canvas, cursor, rowY, volumeRoom, unit) end
 
+    if hint then drawTrackHint(canvas, hint.name, hint.centerX, rowY, unit, x1) end
     drawMenu(canvas, x1, y0 - 16 * unit, unit)
 end
 
 local function drawNextPrompt(canvas, width, height, unit, remaining)
-    local margin = 22 * unit
+    local margin = barMargin * unit
     local cardWidth = 430 * unit
     local cardHeight = 92 * unit
     local x1 = width - margin
     local x0 = x1 - cardWidth
-    local y1 = height - margin - 104 * unit - 28 * unit
+    local y1 = height - margin - barHeight * unit - 28 * unit
     local y0 = y1 - cardHeight
 
     addZone(x0, y0, x1, y1, { isPrompt = true })
@@ -581,6 +657,7 @@ local function render()
         overlay.data = ''
         overlay:update()
         setInputActive(false)
+        liftSubtitles(0)
         return
     end
     local width, height = mp.get_osd_size()
@@ -588,6 +665,9 @@ local function render()
     overlay.res_x = width
     overlay.res_y = height
     local unit = clamp(height / 1080, 0.65, 1.8)
+    -- sub-pos se compte en pour cent de la hauteur de l'image
+    local barTop = (barHeight + barMargin + subtitleGapAboveBar) * unit
+    liftSubtitles(state.isVisible and math.ceil(barTop / height * 100) or 0)
     local canvas = newCanvas()
     if state.isVisible then
         drawHeader(canvas, width, unit)
@@ -667,12 +747,18 @@ local function isPointerOverVolume()
     return area and state.mouseX >= area.x0 and state.mouseX <= area.x1 and state.mouseY >= area.y0 and state.mouseY <= area.y1
 end
 
--- <-- Molette : sur le volume elle règle le son (et le rétablit s'il était coupé), même un menu ouvert ; ailleurs elle fait défiler le menu -->
+-- <-- Molette : sur le volume elle règle le son (et le rétablit s'il était coupé), même un menu ouvert ; sur une liste de pistes elle en change ; ailleurs elle fait défiler le menu -->
 local function onWheel(direction)
     if isPointerOverVolume() then
         mp.set_property_bool('mute', false)
         mp.commandv('add', 'volume', direction * volumeWheelStep)
         show()
+        return
+    end
+    local zone = hitZone()
+    if zone and zone.onWheel then
+        zone.onWheel(direction)
+        render()
         return
     end
     if state.menu then

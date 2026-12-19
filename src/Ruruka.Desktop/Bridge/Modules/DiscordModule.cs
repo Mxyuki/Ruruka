@@ -23,7 +23,7 @@ internal sealed partial class DiscordModule(DiscordPresence presence) : IBridgeM
         router.Register<BrowsingParams, bool>("discord.setBrowsing", parameters =>
         {
             var browsing = parameters.Activity;
-            if (browsing is not null && (browsing.Details.Length is 0 or > MaxBrowsingTextLength || browsing.State.Length is 0 or > MaxBrowsingTextLength || browsing.ImageUrl is { Length: > MaxBrowsingTextLength } || browsing.MediaId is < 1))
+            if (browsing is not null && (browsing.Details.Length is 0 or > MaxBrowsingTextLength || browsing.State is { Length: 0 or > MaxBrowsingTextLength } || browsing.ImageUrl is { Length: > MaxBrowsingTextLength } || browsing.MediaId is < 1))
             {
                 throw new BridgeException("Activité Discord invalide.");
             }

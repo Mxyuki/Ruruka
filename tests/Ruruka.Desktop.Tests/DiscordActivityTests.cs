@@ -310,11 +310,11 @@ public class DiscordActivityTests
     [Fact]
     public void EpisodeAndSessionComeBeforeWhatIsBrowsed()
     {
-        var page = new BrowsingActivity("Precure", "Feuillette son dossier", Cover, 123, false);
+        var page = new BrowsingActivity("Precure", "Consulte sa fiche", Cover, 123, false);
 
         Assert.Equal("Épisode 5", DiscordActivity.ForNow(Watching(), null, null, Now, page)!.State);
         Assert.Equal("Séance ouverte", DiscordActivity.ForNow(null, new SessionInvite("7KX3P-QM9TZ", 1), null, Now, page)!.State);
-        Assert.Equal("Feuillette son dossier", DiscordActivity.ForNow(null, null, null, Now, page)!.State);
+        Assert.Equal("Consulte sa fiche", DiscordActivity.ForNow(null, null, null, Now, page)!.State);
     }
 
     [Fact]
@@ -330,10 +330,21 @@ public class DiscordActivityTests
     [Fact]
     public void PageWithoutMediaHasNoButtonAndKeepsTheIcon()
     {
-        var payload = Payload(DiscordActivity.ForBrowsing(new BrowsingActivity("Explorer", "Dans Ruruka", "https://example.com/a.png", null, false)));
+        var payload = Payload(DiscordActivity.ForBrowsing(new BrowsingActivity("Explore le catalogue", null, "https://example.com/a.png", null, false)));
 
-        Assert.Equal(3, payload.GetProperty("type").GetInt32());
         Assert.Equal(JsonValueKind.Null, payload.GetProperty("buttons").ValueKind);
+        Assert.Equal(JsonValueKind.Null, payload.GetProperty("state").ValueKind);
         Assert.Equal(DiscordActivity.IconUrl, payload.GetProperty("assets").GetProperty("large_image").GetString());
+        Assert.Equal("Ruruka", payload.GetProperty("assets").GetProperty("large_text").GetString());
+    }
+
+    [Fact]
+    public void BrowsedPagePlaysRurukaWithTheAppNameAsStatus()
+    {
+        var payload = Payload(DiscordActivity.ForBrowsing(new BrowsingActivity("Precure", "Consulte sa fiche", Cover, 123, false)));
+
+        Assert.Equal(0, payload.GetProperty("type").GetInt32());
+        Assert.Equal(0, payload.GetProperty("status_display_type").GetInt32());
+        Assert.Equal("Ruruka", payload.GetProperty("assets").GetProperty("small_text").GetString());
     }
 }

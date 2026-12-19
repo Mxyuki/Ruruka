@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { listStatuses, type MediaListStatus } from '../../api/types';
   import type { CalendarCovers, SettingsPatch } from '../../lib/bridge';
+  import { formatListStatus } from '../../lib/format';
   import Toggle from '../../components/Toggle.svelte';
   import { session } from '../../state/session.svelte';
   import ProfileVideoCard from './ProfileVideoCard.svelte';
@@ -27,6 +29,13 @@
 
   const loadedTabOptions = [2, 3, 5, 8, 12, 20];
 
+  const readyStatuses = $derived(session.settings?.readyStatuses ?? []);
+
+  function toggleReadyStatus(status: MediaListStatus) {
+    const picked = readyStatuses.includes(status) ? readyStatuses.filter((shown) => shown !== status) : [...readyStatuses, status];
+    void update({ readyStatuses: listStatuses.filter((known) => picked.includes(known)) });
+  }
+
   let isSectionOrderOpen = $state(false);
   const hasCustomOrder = $derived(Boolean(session.settings?.mediaSectionOrder.length));
 </script>
@@ -36,6 +45,21 @@
   <p class="settings-hint">Choisis dans quel ordre s’affichent le résumé, les épisodes, le fil des indices, la bande-son…</p>
   <button class="btn" type="button" onclick={() => (isSectionOrderOpen = true)}>Configurer l’ordre des sections</button>
   {#if hasCustomOrder}<span class="faint custom-order">Ordre personnalisé</span>{/if}
+</section>
+
+<!-- Ce que l'accueil propose de regarder -->
+<section class="card settings-card" style:--accent="var(--colorSky)">
+  <h2 class="note-label">Accueil · Prêts à regarder</h2>
+  <p class="settings-hint">
+    Les anime dont l’épisode suivant est téléchargé, du plus avancé au moins avancé. Choisis les statuts de ta liste qui y ont leur place.
+  </p>
+  <div class="settings-choices">
+    {#each listStatuses as status (status)}
+      <button class="chip" class:is-active={readyStatuses.includes(status)} type="button" aria-pressed={readyStatuses.includes(status)} onclick={() => toggleReadyStatus(status)}>
+        {formatListStatus(status)}
+      </button>
+    {/each}
+  </div>
 </section>
 
 <!-- Volume de départ des génériques -->

@@ -31,7 +31,8 @@ internal static class PlayerWindowOptions
         var target = TargetScreen(mode, screenName, lastPlacement, screens, appBounds);
         var index = IndexOf(target, screens).ToString(CultureInfo.InvariantCulture);
         options["screen"] = index;
-        options["fs-screen"] = index;
+        // <-- Le plein écran suit l'écran où se trouve la fenêtre : déplacée sur un autre écran, elle s'y agrandit -->
+        options["fs-screen"] = "current";
 
         if (mode == ModeLast && lastPlacement is { } placement && OverlapArea(target.Bounds, PlacementBounds(placement)) > 0)
         {

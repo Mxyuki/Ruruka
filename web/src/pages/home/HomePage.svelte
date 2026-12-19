@@ -40,13 +40,15 @@
   const byMostWatched = (a: ListEntry, b: ListEntry) => b.progress - a.progress || b.updatedAt - a.updatedAt;
 
   const isReady = (entry: ListEntry) => library.episodesFor(entry.mediaId).has(entry.progress + 1);
+  const isInProgress = (entry: ListEntry) => entry.status === 'CURRENT' || entry.status === 'REPEATING';
 
-  // <-- Les anime dont l'épisode suivant est téléchargé passent devant -->
+  // <-- Prêts à regarder : l'épisode suivant est téléchargé, pour les statuts choisis dans les réglages ; à suivre : le reste de ce qui est en cours -->
   const watching = $derived.by(() => {
-    const inProgress = mediaList.list('ANIME').filter((entry) => entry.status === 'CURRENT' || entry.status === 'REPEATING');
+    const readyStatuses = session.settings?.readyStatuses ?? [];
+    const entries = mediaList.list('ANIME');
     return {
-      ready: inProgress.filter(isReady).sort(byMostWatched),
-      upNext: inProgress.filter((entry) => !isReady(entry)).sort(byMostWatched),
+      ready: entries.filter((entry) => readyStatuses.includes(entry.status) && isReady(entry)).sort(byMostWatched),
+      upNext: entries.filter((entry) => isInProgress(entry) && !(readyStatuses.includes(entry.status) && isReady(entry))).sort(byMostWatched),
     };
   });
 

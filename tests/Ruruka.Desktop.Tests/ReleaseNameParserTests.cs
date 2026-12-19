@@ -28,6 +28,8 @@ public sealed class ReleaseNameParserTests
     [InlineData("[Group] Title - NCED [1080p].mkv")]
     [InlineData("[Group] Title - Preview 03.mkv")]
     [InlineData("[Group] Title - 12.5 [1080p].mkv")]
+    [InlineData("Cosmic Princess Kaguya! (2026) MULTi 1080p WEB AV1 E-AC-3 -Tsundere-Raws (NF).mkv")]
+    [InlineData("Movie Title 2026 1080p WEB AC3.mkv")]
     public void ParseEpisode_IgnoresExtrasAndSpecials(string fileName)
     {
         Assert.Null(ReleaseNameParser.ParseEpisode(fileName));

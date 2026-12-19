@@ -108,6 +108,9 @@ public sealed record AppSettings
     /// <summary>Media page sections in the user's order; empty keeps the default order.</summary>
     public IReadOnlyList<string> MediaSectionOrder { get; init; } = [];
 
+    /// <summary>AniList list statuses whose anime appear in the home page's « Prêts à regarder » when their next episode is downloaded.</summary>
+    public IReadOnlyList<string> ReadyStatuses { get; init; } = ["CURRENT", "REPEATING", "PLANNING", "PAUSED"];
+
     /// <summary>Translation language for chapter lists (ISO code such as "fr" or "pt-br").</summary>
     public string MangaLanguage { get; init; } = "fr";
 
@@ -166,6 +169,7 @@ public sealed record AppSettings
         CalendarCovers,
         AboutTemplate,
         MediaSectionOrder,
+        ReadyStatuses,
         MangaLanguage,
         Theme,
         ThemeLightFromMinute,
@@ -215,6 +219,7 @@ public sealed record PublicSettings(
     string CalendarCovers,
     string AboutTemplate,
     IReadOnlyList<string> MediaSectionOrder,
+    IReadOnlyList<string> ReadyStatuses,
     string MangaLanguage,
     string Theme,
     int ThemeLightFromMinute,
@@ -269,6 +274,9 @@ public sealed record SettingsPatch
 
     /// <summary>An empty list restores the default order.</summary>
     public IReadOnlyList<string>? MediaSectionOrder { get; init; }
+
+    /// <summary>An empty list leaves « Prêts à regarder » empty.</summary>
+    public IReadOnlyList<string>? ReadyStatuses { get; init; }
 
     public string? MangaLanguage { get; init; }
     public string? Theme { get; init; }

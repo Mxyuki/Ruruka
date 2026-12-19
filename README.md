@@ -32,12 +32,14 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
 ## <img src="web/public/art/autocollants/loupe.png" width="30" align="top"> Ce que Ruruka sait faire
 
 - **Ta liste AniList, en plus calme.** Accueil avec l'épisode du jour, tes enquêtes en cours,
-  les sorties à venir et ce que regardent tes amis.
+  les sorties à venir et ce que regardent tes amis. « Prêts à regarder » liste les anime dont l'épisode
+  suivant est téléchargé (en cours, à voir et en pause par défaut, au choix dans Réglages → Pages).
 - **Ton dossier d'anime relié à AniList.** Chaque sous-dossier est reconnu tout seul (même les
   collections rangées par saison). Si Ruruka se trompe, tu corriges le lien en deux clics. Un
   épisode qui arrive dans le dossier apparaît sans recharger la page.
 - **Lecteur Ruruka intégré.** Il lit les mêmes formats que mpv, avec une barre simple qui s'efface pendant
-  l'épisode : temps restant, chapitres, sous-titres, audio, vitesse et décalages. Si tu préfères
+  l'épisode : temps restant, chapitres, sous-titres, audio, vitesse et décalages. Les sous-titres montent
+  au-dessus de la barre quand elle s'affiche, et la molette sur « Sous-titres » ou « Audio » change de piste. Si tu préfères
   ton mpv et sa configuration, tu le choisis dans les réglages.
 - **Le son et les sous-titres de chaque anime.** Avec le lecteur Ruruka, le volume et le sous-titre
   que tu choisis reviennent à l'épisode suivant du même anime. Le volume de départ des autres se

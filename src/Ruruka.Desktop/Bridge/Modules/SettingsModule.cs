@@ -18,6 +18,7 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
     private const int MaxScreenNameLength = 64;
     private const int MaxLoadedTabCount = 20;
     private static readonly string[] DateParts = ["day", "month", "year"];
+    private static readonly string[] ListStatuses = ["CURRENT", "REPEATING", "PLANNING", "COMPLETED", "PAUSED", "DROPPED"];
 
     // AniList caps custom list names at 50 characters.
     private const int MaxCustomListNameLength = 50;
@@ -98,6 +99,10 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
         if (patch.MediaSectionOrder is { } order && (order.Count > MaxSectionCount || order.Any(id => !SectionId().IsMatch(id))))
         {
             throw new BridgeException("Ordre des sections invalide.");
+        }
+        if (patch.ReadyStatuses is { } statuses && statuses.Any(status => !ListStatuses.Contains(status)))
+        {
+            throw new BridgeException("Statut de liste inconnu.");
         }
         if (patch.MangaLanguage is { } language && !LanguageCode().IsMatch(language))
         {

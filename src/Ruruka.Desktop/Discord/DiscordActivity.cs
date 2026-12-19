@@ -17,22 +17,27 @@ internal sealed record SessionEpisode(int MediaId, int Episode, string Title, st
 
 /// <summary>
 /// What the person looks at in Ruruka (a media page, a character, a song playing), sent by the UI.
-/// MediaId is null when the page has no media to open; IsListening marks a song.
+/// State is null for a page summed up in one line; MediaId is null when the page has no media to open; IsListening marks a song.
 /// </summary>
-internal sealed record BrowsingActivity(string Details, string State, string? ImageUrl, int? MediaId, bool IsListening);
+internal sealed record BrowsingActivity(string Details, string? State, string? ImageUrl, int? MediaId, bool IsListening);
 
 /// <summary>What the Ruruka player shows right now.</summary>
 internal sealed record NowWatching(int MediaId, int Episode, string Title, string? CoverUrl, double PositionSeconds, double DurationSeconds, bool IsPaused);
 
-/// <summary>A Discord activity: Watching with its time bar during an episode, or Playing while a session waits for friends.</summary>
-internal sealed record DiscordActivity(int MediaId, string Details, string State, string? CoverUrl, long? StartsAtMs, long? EndsAtMs, SessionInvite? Invite = null, string? Companions = null, bool IsListening = false)
+/// <summary>
+/// A Discord activity: Watching with its time bar during an episode, Playing while a session waits for friends,
+/// Playing « Ruruka » while browsing, Listening during a song.
+/// </summary>
+internal sealed record DiscordActivity(int MediaId, string Details, string? State, string? CoverUrl, long? StartsAtMs, long? EndsAtMs, SessionInvite? Invite = null, string? Companions = null, bool IsListening = false, bool IsBrowsing = false)
 {
     internal const string IconUrl = "https://raw.githubusercontent.com/Mxyuki/Ruruka/main/assets/icon.png";
 
     // Discord only accepts http(s) buttons, so a page opens ruruka:// or falls back to AniList.
     internal const string OpenPageUrl = "https://mxyuki.github.io/Ruruka/open/?media=";
 
+    private const int ShowNameInStatus = 0;
     private const int ShowDetailsInStatus = 2;
+    private const string AppName = "Ruruka";
     private const int WatchingType = 3;
 
     // Discord accepts a join secret on a Watching activity but only offers invitations for Playing.
@@ -62,15 +67,19 @@ internal sealed record DiscordActivity(int MediaId, string Details, string State
         return browsing is null ? null : ForBrowsing(browsing);
     }
 
-    /// <summary>A page or a song of Ruruka; the button opens the media when there is one.</summary>
+    /// <summary>
+    /// A page or a song of Ruruka; the button opens the media when there is one.
+    /// A page plays « Ruruka », so the status reads the app's name rather than the page's.
+    /// </summary>
     public static DiscordActivity ForBrowsing(BrowsingActivity browsing) => new(
         browsing.MediaId ?? 0,
         DiscordText(browsing.Details),
-        DiscordText(browsing.State),
+        browsing.State is null ? null : DiscordText(browsing.State),
         IsAniListImage(browsing.ImageUrl) ? browsing.ImageUrl : null,
         null,
         null,
-        IsListening: browsing.IsListening);
+        IsListening: browsing.IsListening,
+        IsBrowsing: !browsing.IsListening);
 
     /// <summary>The hover text naming the others in the session, within Discord's text limit; null when alone.</summary>
     public static string? DescribeCompanions(IReadOnlyList<string> names)
@@ -132,17 +141,17 @@ internal sealed record DiscordActivity(int MediaId, string Details, string State
     /// </summary>
     public object ToPayload() => new
     {
-        type = Invite is not null ? PlayingType : IsListening ? ListeningType : WatchingType,
-        status_display_type = ShowDetailsInStatus,
+        type = Invite is not null || IsBrowsing ? PlayingType : IsListening ? ListeningType : WatchingType,
+        status_display_type = IsBrowsing ? ShowNameInStatus : ShowDetailsInStatus,
         details = Details,
         state = State,
         timestamps = StartsAtMs is { } start && EndsAtMs is { } end ? new { start, end } : null,
         assets = new
         {
             large_image = CoverUrl ?? IconUrl,
-            large_text = CoverUrl is null ? Companions ?? Details : Details,
+            large_text = CoverUrl is null ? Companions ?? (IsBrowsing ? AppName : Details) : Details,
             small_image = CoverUrl is null ? null : IconUrl,
-            small_text = CoverUrl is null ? null : Companions ?? "Ruruka",
+            small_text = CoverUrl is null ? null : Companions ?? AppName,
         },
         buttons = Invite is null && MediaId > 0 ? new[] { new { label = ButtonLabel, url = $"{OpenPageUrl}{MediaId}" } } : null,
         party = Invite is { } invite ? new { id = PartyId(invite.Code), size = new[] { invite.MemberCount, Math.Max(invite.MemberCount, ShownPartySize) } } : null,

@@ -17,26 +17,43 @@ export interface PlayingSong {
   mediaId: number;
 }
 
-const inRuruka = 'Dans Ruruka';
-
+// <-- Sous le nom « Ruruka », une fiche montre son sujet puis ce qu'on y fait -->
 const subjectStates: Record<string, string> = {
-  media: 'Feuillette son dossier',
-  character: 'Enquête sur un personnage',
-  staff: 'Enquête sur une personne',
-  studio: 'Enquête sur un studio',
+  media: 'Consulte sa fiche',
+  character: 'Consulte un personnage',
+  staff: 'Consulte un membre du staff',
+  studio: 'Consulte un studio',
 };
 
-/** What Discord shows for a page: the subject of a media, character, staff or studio page, else the page's name. */
+// <-- Les autres pages tiennent en une ligne, sans nom de page technique -->
+const pageActivities: Record<string, string> = {
+  '': 'Sur l’accueil',
+  list: 'Parcourt sa liste',
+  calendar: 'Regarde le calendrier',
+  'for-you': 'Cherche son prochain anime',
+  search: 'Explore le catalogue',
+  people: 'Cherche un personnage',
+  social: 'Lit les nouvelles de ses amis',
+  activity: 'Lit une activité',
+  notifications: 'Lit ses notifications',
+  about: 'Écrit sa bio',
+  'shared-watches': 'Range ses group watch',
+  'group-watch': 'Prépare une séance',
+  library: 'Range sa bibliothèque',
+  settings: 'Dans les réglages',
+};
+
+/** What Discord shows for a page: the subject of a media, character, staff or studio page, else one line for the page. */
 export function describePage(page: ShownPage): BrowsingActivity {
-  const [kind, id] = page.path.split('?')[0]!.split('/').filter(Boolean);
-  const state = kind ? subjectStates[kind] : undefined;
+  const [kind = '', id] = page.path.split('?')[0]!.split('/').filter(Boolean);
+  const state = subjectStates[kind];
   if (state && id) {
     const mediaId = kind === 'media' ? Number(id) || null : null;
     return { details: page.title, state, imageUrl: page.imageUrl, mediaId, isListening: false };
   }
   // <-- Le profil d'un autre reste anonyme : son pseudo n'a rien à faire sur ton statut Discord -->
-  if (kind === 'user') return { details: inRuruka, state: 'Consulte un profil AniList', imageUrl: null, mediaId: null, isListening: false };
-  return { details: inRuruka, state: page.title, imageUrl: null, mediaId: null, isListening: false };
+  const details = kind === 'user' ? 'Consulte un profil' : (pageActivities[kind] ?? page.title);
+  return { details, state: null, imageUrl: null, mediaId: null, isListening: false };
 }
 
 export const describeSong = (song: PlayingSong): BrowsingActivity => ({

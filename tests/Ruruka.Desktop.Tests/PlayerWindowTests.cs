@@ -25,7 +25,7 @@ public sealed class PlayerWindowTests
         var options = PlayerWindowOptions.Resolve("app", "", null, TwoScreens, AppOnRight);
 
         Assert.Equal("1", options["screen"]);
-        Assert.Equal("1", options["fs-screen"]);
+        Assert.Equal("current", options["fs-screen"]);
         Assert.DoesNotContain("geometry", options.Keys);
     }
 
