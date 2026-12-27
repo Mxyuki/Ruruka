@@ -144,6 +144,8 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   directement entre vos PC : vos adresses IP se voient, et certaines connexions le bloquent.
   L'hôte peut aussi laisser un ami mettre en pause et avancer pour tout le monde, et lui ouvrir le
   flux d'avance, même avant de lancer l'épisode : son Ruruka s'y branche tout seul, sans demander.
+  Au début d'un épisode, le lecteur attend que tout le monde ait chargé puis démarre pour tous, et il
+  fait une pause si le flux d'un ami est à sec (appuie sur lecture pour ne pas attendre).
   Quand un ami arrive, clique sur la bulle de Mashutan pour aller à la séance (clic molette : nouvel onglet).
 - **Tes group watch.** Choisis une liste perso AniList : chacun de ses anime devient un group watch.
   Note avec qui tu l'as vu (tes complices habituels d'abord, tes suivis, n'importe qui sur AniList

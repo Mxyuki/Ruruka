@@ -6,9 +6,14 @@ const frameBytes = 64 * 1024;
 const frameHeaderBytes = 5;
 const maxBufferedBytes = 1024 * 1024;
 const lastFrameFlag = 1;
+/** A lossy or far link holds one connection back to a few Mbit/s; each of these gets its own share. */
+export const maxLaneCount = 4;
 
 /** Offers, answers and network candidates, carried by the sealed relay until the direct link exists. */
-export type PeerSignal = { kind: 'description'; description: RTCSessionDescriptionInit } | { kind: 'candidate'; candidate: RTCIceCandidateInit };
+type ConnectionSignal = { kind: 'description'; description: RTCSessionDescriptionInit } | { kind: 'candidate'; candidate: RTCIceCandidateInit };
+
+/** `lane` tells which of the parallel connections it is for; missing from older versions, which only have the first. */
+export type PeerSignal = ConnectionSignal & { lane?: number };
 
 export interface ChunkRequest {
   requestId: number;
@@ -30,6 +35,12 @@ export interface PeerLink {
 export interface ViewerLink extends PeerLink {
   /** Rejects when the host refuses or the link drops. */
   request(fileKey: string, offset: number, length: number): Promise<ArrayBuffer>;
+}
+
+interface ConnectionOptions {
+  onSignal: (signal: ConnectionSignal) => void;
+  onConnected: () => void;
+  onClosed: () => void;
 }
 
 interface LinkOptions {
@@ -63,16 +74,17 @@ function parseJson(text: string): unknown {
 /** A signal from the relay is only used after this check, since anyone holding the code can post one. */
 export function asPeerSignal(value: unknown): PeerSignal | null {
   if (!isRecord(value)) return null;
+  const lane = typeof value.lane === 'number' && Number.isInteger(value.lane) && value.lane >= 0 && value.lane < maxLaneCount ? value.lane : 0;
   if (value.kind === 'description' && isRecord(value.description)) {
     const { type, sdp } = value.description;
-    if ((type === 'offer' || type === 'answer') && typeof sdp === 'string') return { kind: 'description', description: { type, sdp } };
+    if ((type === 'offer' || type === 'answer') && typeof sdp === 'string') return { kind: 'description', description: { type, sdp }, lane };
   }
-  if (value.kind === 'candidate' && isRecord(value.candidate)) return { kind: 'candidate', candidate: value.candidate };
+  if (value.kind === 'candidate' && isRecord(value.candidate)) return { kind: 'candidate', candidate: value.candidate, lane };
   return null;
 }
 
 /** Shared by both ends: signals run one at a time, and early candidates wait for the remote description. */
-function createConnection({ onSignal, onConnected, onClosed }: LinkOptions) {
+function createConnection({ onSignal, onConnected, onClosed }: ConnectionOptions) {
   const connection = new RTCPeerConnection({ iceServers });
   const earlyCandidates: RTCIceCandidateInit[] = [];
   let pendingSignals: Promise<void> = Promise.resolve();
@@ -94,7 +106,7 @@ function createConnection({ onSignal, onConnected, onClosed }: LinkOptions) {
     if (connection.connectionState === 'failed') close();
   });
 
-  async function applySignal(signal: PeerSignal): Promise<void> {
+  async function applySignal(signal: ConnectionSignal): Promise<void> {
     if (signal.kind === 'candidate') {
       if (connection.remoteDescription) await connection.addIceCandidate(signal.candidate);
       else earlyCandidates.push(signal.candidate);
@@ -107,7 +119,7 @@ function createConnection({ onSignal, onConnected, onClosed }: LinkOptions) {
     if (connection.localDescription) onSignal({ kind: 'description', description: connection.localDescription.toJSON() });
   }
 
-  const handleSignal = (signal: PeerSignal) => {
+  const handleSignal = (signal: ConnectionSignal) => {
     pendingSignals = pendingSignals.then(() => applySignal(signal)).catch(close);
   };
 
@@ -140,8 +152,7 @@ async function sendChunk(channel: RTCDataChannel, requestId: number, bytes: Uint
   } while (offset < bytes.length);
 }
 
-/** The host's end for one friend: answers its offer, then serves the chunks it asks for. */
-export function openHostLink(options: HostLinkOptions): PeerLink {
+function openHostLane(options: ConnectionOptions & Pick<HostLinkOptions, 'readChunk'>) {
   const { connection, handleSignal, close } = createConnection(options);
 
   async function serve(channel: RTCDataChannel, request: ChunkRequest): Promise<void> {
@@ -167,6 +178,36 @@ export function openHostLink(options: HostLinkOptions): PeerLink {
   return { handleSignal, close };
 }
 
+/** The host's end for one friend: answers its offers, then serves the chunks it asks for on any lane. */
+export function openHostLink(options: HostLinkOptions): PeerLink {
+  const lanes = new Map<number, ReturnType<typeof openHostLane>>();
+  const closedLanes = new Set<number>();
+
+  const openLane = (lane: number) => {
+    const opened = openHostLane({
+      onSignal: (signal) => options.onSignal({ ...signal, lane }),
+      onConnected: options.onConnected,
+      onClosed: () => {
+        lanes.delete(lane);
+        closedLanes.add(lane);
+        if (!lanes.size) options.onClosed();
+      },
+      readChunk: options.readChunk,
+    });
+    lanes.set(lane, opened);
+    return opened;
+  };
+
+  return {
+    // <-- Un signal en retard ne doit pas rouvrir une voie déjà fermée -->
+    handleSignal({ lane = 0, ...signal }) {
+      if (closedLanes.has(lane)) return;
+      (lanes.get(lane) ?? openLane(lane)).handleSignal(signal);
+    },
+    close: () => [...lanes.values()].forEach((lane) => lane.close()),
+  };
+}
+
 interface PendingChunk {
   parts: Uint8Array[];
   resolve: (bytes: ArrayBuffer) => void;
@@ -183,8 +224,7 @@ function joinParts(parts: Uint8Array[]): ArrayBuffer {
   return joined.buffer;
 }
 
-/** The friend's end: creates the offer, then asks the host for chunks. */
-export function openViewerLink(options: LinkOptions): ViewerLink {
+function openViewerLane(options: ConnectionOptions) {
   const pending = new Map<number, PendingChunk>();
   let nextRequestId = 1;
 
@@ -233,14 +273,48 @@ export function openViewerLink(options: LinkOptions): ViewerLink {
   return {
     handleSignal,
     close,
-    request(fileKey, offset, length) {
-      if (channel.readyState !== 'open') return Promise.reject(new Error('Le lien avec l’hôte n’est pas ouvert.'));
+    isOpen: () => channel.readyState === 'open',
+    pendingCount: () => pending.size,
+    request(fileKey: string, offset: number, length: number): Promise<ArrayBuffer> {
       const requestId = nextRequestId++;
       const message: ChunkRequest = { requestId, fileKey, offset, length };
       return new Promise((resolve, reject) => {
         pending.set(requestId, { parts: [], resolve, reject });
         channel.send(JSON.stringify(message));
       });
+    },
+  };
+}
+
+/** The friend's end: creates one offer per lane, then asks the host for chunks on the least busy one. */
+export function openViewerLink(options: LinkOptions, laneCount: number): ViewerLink {
+  const lanes = new Map<number, ReturnType<typeof openViewerLane>>();
+  let hasConnected = false;
+
+  for (let lane = 0; lane < laneCount; lane++) {
+    lanes.set(
+      lane,
+      openViewerLane({
+        onSignal: (signal) => options.onSignal({ ...signal, lane }),
+        onConnected: () => {
+          if (hasConnected) return;
+          hasConnected = true;
+          options.onConnected();
+        },
+        onClosed: () => {
+          lanes.delete(lane);
+          if (!lanes.size) options.onClosed();
+        },
+      }),
+    );
+  }
+
+  return {
+    handleSignal: ({ lane = 0, ...signal }) => lanes.get(lane)?.handleSignal(signal),
+    close: () => [...lanes.values()].forEach((lane) => lane.close()),
+    request(fileKey, offset, length) {
+      const [lane] = [...lanes.values()].filter((candidate) => candidate.isOpen()).sort((a, b) => a.pendingCount() - b.pendingCount());
+      return lane ? lane.request(fileKey, offset, length) : Promise.reject(new Error('Le lien avec l’hôte n’est pas ouvert.'));
     },
   };
 }

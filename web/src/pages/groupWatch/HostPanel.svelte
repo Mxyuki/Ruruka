@@ -3,6 +3,7 @@
   import { groupWatch } from '../../state/groupWatch.svelte';
   import { playback } from '../../state/playback.svelte';
   import { toasts } from '../../state/toasts.svelte';
+  import StartTogether from './StartTogether.svelte';
   import SessionFriends from './SessionFriends.svelte';
   import SharedEpisodeCard from './SharedEpisodeCard.svelte';
   import StreamViewers from './StreamViewers.svelte';
@@ -51,6 +52,9 @@
 
   <h3 class="note-label">Comment tes amis regardent</h3>
   <WatchModePicker />
+  {#if groupWatch.mode !== 'screen'}
+    <StartTogether />
+  {/if}
 
   <h3 class="note-label">À l’écran</h3>
   {#if playing && groupWatch.shared}

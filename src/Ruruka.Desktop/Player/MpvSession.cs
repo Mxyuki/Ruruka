@@ -24,6 +24,9 @@ public sealed record PlaybackSyncPoint(int MediaId, int Episode, double Position
 /// <summary>Payload of "player.userControl": the person at this player paused or seeked, as opposed to a sync correction.</summary>
 public sealed record PlaybackUserControl(int MediaId, int Episode, double? PositionSeconds, bool? IsPaused);
 
+/// <summary>Payload of "player.buffer": the episode is loaded and ready to play, or a stream ran dry.</summary>
+public sealed record PlaybackBuffer(int MediaId, int Episode, bool IsReady);
+
 /// <summary>Told about one player's playback on mpv's own thread, so it must return at once.</summary>
 public interface IPlaybackListener
 {
@@ -55,6 +58,11 @@ internal sealed class MpvSession : IMpvControl
 
     // mpv pauses by itself on the last frame of a kept-open file; that isn't someone's decision.
     private const double EpisodeEndMarginSeconds = 2;
+
+    // Enough of a stream in advance to start without stopping again at once.
+    private const double ReadyBufferSeconds = 8;
+
+    private const int CacheObserverId = 7;
 
     private const int DurationRequestId = 1;
     private const int PositionRequestId = 2;
@@ -101,6 +109,12 @@ internal sealed class MpvSession : IMpvControl
     private bool _isOwnSeekPending;
     private bool _isUserSeekPending;
 
+    // A pause asked for before mpv opened the episode, applied on its first image.
+    private bool? _pauseOnceOpen;
+
+    // A stream is filling up: mpv reports its cache until there is enough to play.
+    private bool _isFillingBuffer;
+
     // The host's latest position during a synced session, applied once this mpv knows its own position.
     private (double PositionSeconds, bool IsPaused)? _hostPosition;
 
@@ -121,7 +135,12 @@ internal sealed class MpvSession : IMpvControl
         _listener = listener;
         var startInfo = new ProcessStartInfo(launch.ExecutablePath) { UseShellExecute = false };
         startInfo.ArgumentList.Add(IpcServerArgument(_pipeName));
-        if (launch.ConfigDirectory is not null) startInfo.ArgumentList.Add($"--config-dir={launch.ConfigDirectory}");
+        if (launch.ConfigDirectory is not null)
+        {
+            startInfo.ArgumentList.Add($"--config-dir={launch.ConfigDirectory}");
+            // <-- Précision du minuteur Windows réglée une seule fois : mpv la change sinon à chaque attente, et cet appel peut bloquer l'image -->
+            startInfo.Environment["MPV_HRT"] = "always";
+        }
         startInfo.ArgumentList.Add("--force-window=immediate");
         if (isKeptOpen) startInfo.ArgumentList.Add("--keep-open=yes");
         startInfo.ArgumentList.Add($"--title={WindowTitle(target)}");
@@ -305,7 +324,12 @@ internal sealed class MpvSession : IMpvControl
     {
         lock (_gate)
         {
-            if (_hasExited || !_isPositionKnown) return;
+            if (_hasExited) return;
+            if (!_isPositionKnown)
+            {
+                _pauseOnceOpen = isPaused ?? _pauseOnceOpen;
+                return;
+            }
             if (isPaused is { } pause) SetPause(pause);
             if (positionSeconds is { } position) SeekOwn(position);
         }
@@ -333,7 +357,8 @@ internal sealed class MpvSession : IMpvControl
 
     private void SetPause(bool isPaused)
     {
-        if (isPaused == _isPaused) return;
+        // <-- Une pause encore en route compte déjà : une reprise demandée juste après doit partir quand même -->
+        if (isPaused == (_expectedPause ?? _isPaused)) return;
         _expectedPause = isPaused;
         _ = TrySendAsync("set_property", "pause", isPaused);
     }
@@ -358,6 +383,8 @@ internal sealed class MpvSession : IMpvControl
         _lastPosition = 0;
         _hasReachedEnd = false;
         _isPositionKnown = false;
+        _pauseOnceOpen = null;
+        StopWatchingBuffer();
         _expectedPause = null;
         _isOwnSeekPending = false;
         _isUserSeekPending = false;
@@ -418,6 +445,7 @@ internal sealed class MpvSession : IMpvControl
         await TrySendAsync("observe_property", 2, "duration");
         await TrySendAsync("observe_property", 3, "eof-reached");
         await TrySendAsync("observe_property", 4, "pause");
+        await TrySendAsync("observe_property", 8, "paused-for-cache");
         if (_memory is not null)
         {
             await TrySendAsync("observe_property", 5, "volume");
@@ -550,6 +578,12 @@ internal sealed class MpvSession : IMpvControl
             case "pause" when data.ValueKind is JsonValueKind.True or JsonValueKind.False:
                 HandlePause(data.GetBoolean());
                 break;
+            case "paused-for-cache" when data.ValueKind == JsonValueKind.True:
+                ReportEmptyBuffer();
+                break;
+            case "demuxer-cache-duration" when data.ValueKind == JsonValueKind.Number:
+                HandleBufferedSeconds(data.GetDouble());
+                break;
             case "volume" when data.ValueKind == JsonValueKind.Number:
                 _memory?.RecordVolume(data.GetDouble());
                 break;
@@ -562,7 +596,7 @@ internal sealed class MpvSession : IMpvControl
     private void HandlePause(bool isPaused)
     {
         var hasChanged = isPaused != _isPaused;
-        var isOwnChange = _expectedPause == isPaused;
+        var isOwnChange = _expectedPause is not null;
         var isAtEnd = _tracker.DurationSeconds > 0 && _tracker.DurationSeconds - _lastPosition < EpisodeEndMarginSeconds;
         _expectedPause = null;
         _isPaused = isPaused;
@@ -587,11 +621,54 @@ internal sealed class MpvSession : IMpvControl
         }
         ReportProgress(position);
         // <-- La première position prouve que le fichier est ouvert, même si « file-loaded » est parti avant la connexion au tube -->
-        if (!_isPositionKnown) _ = _memory?.RestoreSubtitleAsync();
-        _isPositionKnown = true;
+        if (!_isPositionKnown) HandleEpisodeOpen();
         ApplyHostPosition();
         if (!_sinceSync.IsRunning || _sinceSync.Elapsed >= SyncInterval) ReportSync();
     }
+
+    private void HandleEpisodeOpen()
+    {
+        _isPositionKnown = true;
+        _ = _memory?.RestoreSubtitleAsync();
+        if (_pauseOnceOpen is { } pause) SetPause(pause);
+        _pauseOnceOpen = null;
+        if (IsStream) WatchBuffer();
+        else ReportBuffer(isReady: true);
+    }
+
+    private bool IsStream => _target.FilePath.StartsWith("http://", StringComparison.Ordinal);
+
+    // <-- mpv annonce son avance à chaque image : on ne l'écoute que le temps du remplissage -->
+    private void WatchBuffer()
+    {
+        _isFillingBuffer = true;
+        _ = TrySendAsync("observe_property", CacheObserverId, "demuxer-cache-duration");
+    }
+
+    private void StopWatchingBuffer()
+    {
+        if (!_isFillingBuffer) return;
+        _isFillingBuffer = false;
+        _ = TrySendAsync("unobserve_property", CacheObserverId);
+    }
+
+    private void HandleBufferedSeconds(double bufferedSeconds)
+    {
+        if (!_isFillingBuffer) return;
+        var isNearEnd = _tracker.DurationSeconds > 0 && _lastPosition + bufferedSeconds >= _tracker.DurationSeconds - EpisodeEndMarginSeconds;
+        if (bufferedSeconds < ReadyBufferSeconds && !isNearEnd) return;
+        StopWatchingBuffer();
+        ReportBuffer(isReady: true);
+    }
+
+    private void ReportEmptyBuffer()
+    {
+        if (!IsStream || !_isPositionKnown || _isFillingBuffer) return;
+        ReportBuffer(isReady: false);
+        WatchBuffer();
+    }
+
+    private void ReportBuffer(bool isReady) => _events.Emit("player.buffer", new PlaybackBuffer(_target.MediaId, _target.Episode, isReady));
 
     private void ReportSync()
     {

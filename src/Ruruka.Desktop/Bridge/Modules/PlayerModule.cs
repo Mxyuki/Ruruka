@@ -28,6 +28,11 @@ internal sealed class PlayerModule(PlayerService player) : IBridgeModule
             player.ApplyControl(control.PositionSeconds, control.IsPaused);
             return Task.FromResult(true);
         });
+        router.Register<MessageParams, bool>("player.showMessage", async message =>
+        {
+            await player.ShowMessageAsync(message.Text, message.Seconds);
+            return true;
+        });
         router.Register("player.releaseFromHost", () =>
         {
             player.ReleaseFromHost();
@@ -38,6 +43,8 @@ internal sealed class PlayerModule(PlayerService player) : IBridgeModule
     private sealed record PathParams(string Path);
 
     private sealed record SyncPoint(double PositionSeconds, bool IsPaused);
+
+    private sealed record MessageParams(string Text, double Seconds);
 
     private sealed record ControlParams(double? PositionSeconds, bool? IsPaused);
 }

@@ -17,7 +17,17 @@ internal delegate Task<byte[]> ChunkReader(long offset, int length, Cancellation
 internal sealed class LoopbackStreamServer : IDisposable
 {
     private const int MaxHeaderBytes = 8 * 1024;
-    private const int ChunkBytes = 1024 * 1024;
+    private const int ChunkBytes = 256 * 1024;
+
+    // A far host answers after 200 ms or more: chunks asked one by one would leave the link idle most of the time.
+    private const int FirstChunksInFlight = 4;
+    private const int MaxChunksInFlight = 16;
+    private const int MinChunksInFlight = 2;
+    private static readonly TimeSpan FastChunk = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SlowChunk = TimeSpan.FromSeconds(8);
+
+    private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(2);
 
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _closing = new();
@@ -70,7 +80,7 @@ internal sealed class LoopbackStreamServer : IDisposable
             {
                 var stream = client.GetStream();
                 var request = await ReadRequestAsync(stream);
-                if (request is not null) await RespondAsync(stream, request);
+                if (request is not null) await RespondAsync(client, stream, request);
             }
             catch (Exception error) when (error is IOException or OperationCanceledException or TimeoutException or SocketException or ObjectDisposedException)
             {
@@ -94,7 +104,7 @@ internal sealed class LoopbackStreamServer : IDisposable
         return null;
     }
 
-    private async Task RespondAsync(NetworkStream stream, StreamRequest request)
+    private async Task RespondAsync(TcpClient client, NetworkStream stream, StreamRequest request)
     {
         var isAuthorized = request.Path == _path && request.Host == _expectedHost && request.Method is "GET" or "HEAD";
         if (!isAuthorized)
@@ -119,22 +129,72 @@ internal sealed class LoopbackStreamServer : IDisposable
         };
         if (hasValidRange) headers.Add($"Content-Range: bytes {range.Start}-{range.End}/{_fileSize}");
         await WriteHeadAsync(stream, hasValidRange ? "206 Partial Content" : "200 OK", headers);
-        if (request.Method == "GET") await CopyRangeAsync(stream, range);
+        if (request.Method == "GET") await CopyRangeAsync(client, stream, range);
     }
 
-    // <-- Un seul morceau à la fois : si mpv cesse de lire, plus rien n'est demandé à l'hôte -->
-    private async Task CopyRangeAsync(NetworkStream stream, HttpByteRange range)
+    // <-- Plusieurs morceaux d'avance, rendus dans l'ordre : si mpv cesse de lire, l'écriture attend et plus rien n'est demandé à l'hôte -->
+    private async Task CopyRangeAsync(TcpClient client, NetworkStream stream, HttpByteRange range)
     {
+        using var leaving = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        var inFlight = new Queue<Task<ReceivedChunk>>();
+        var maxInFlight = FirstChunksInFlight;
         var cursor = range.Start;
-        while (cursor <= range.End)
+        try
         {
-            var length = (int)Math.Min(ChunkBytes, range.End - cursor + 1);
-            var chunk = await _readChunk(cursor, length, _closing.Token);
-            if (chunk.Length == 0) return;
-            await stream.WriteAsync(chunk, _closing.Token);
-            cursor += chunk.Length;
+            while (true)
+            {
+                while (inFlight.Count < maxInFlight && cursor <= range.End)
+                {
+                    var length = (int)Math.Min(ChunkBytes, range.End - cursor + 1);
+                    inFlight.Enqueue(ReadUntilReceivedAsync(client, cursor, length, leaving.Token));
+                    cursor += length;
+                }
+                if (!inFlight.TryDequeue(out var next)) return;
+                var chunk = await next;
+                await stream.WriteAsync(chunk.Bytes, _closing.Token);
+                maxInFlight = AdaptToLink(maxInFlight, chunk.Elapsed);
+            }
+        }
+        finally
+        {
+            await leaving.CancelAsync();
         }
     }
+
+    // <-- Une connexion lente garde peu de morceaux en route, sinon un saut attendrait derrière tous ceux déjà demandés -->
+    private static int AdaptToLink(int maxInFlight, TimeSpan elapsed)
+    {
+        if (elapsed < FastChunk) return Math.Min(MaxChunksInFlight, maxInFlight + 1);
+        return elapsed > SlowChunk ? Math.Max(MinChunksInFlight, maxInFlight / 2) : maxInFlight;
+    }
+
+    // <-- mpv prend une réponse coupée pour la fin de l'épisode : un refus ou une coupure se retente tant qu'il attend -->
+    private async Task<ReceivedChunk> ReadUntilReceivedAsync(TcpClient client, long offset, int length, CancellationToken cancellation)
+    {
+        var elapsed = Stopwatch.StartNew();
+        for (var delay = FirstRetryDelay; ; delay = delay * 2 < MaxRetryDelay ? delay * 2 : MaxRetryDelay)
+        {
+            var bytes = await TryReadAsync(offset, length, cancellation);
+            if (bytes.Length == length) return new ReceivedChunk(bytes, elapsed.Elapsed);
+            if (HasLeft(client)) throw new IOException("The player closed its connection.");
+            await Task.Delay(delay, cancellation);
+        }
+    }
+
+    private async Task<byte[]> TryReadAsync(long offset, int length, CancellationToken cancellation)
+    {
+        try
+        {
+            return await _readChunk(offset, length, cancellation);
+        }
+        catch (TimeoutException error)
+        {
+            Debug.WriteLine($"[stream] chunk at {offset} timed out: {error.Message}");
+            return [];
+        }
+    }
+
+    private static bool HasLeft(TcpClient client) => client.Client.Poll(0, SelectMode.SelectRead) && client.Available == 0;
 
     private async Task WriteHeadAsync(NetworkStream stream, string status, IEnumerable<string> headers)
     {
@@ -142,6 +202,8 @@ internal sealed class LoopbackStreamServer : IDisposable
         var head = string.Join("\r\n", lines) + "\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), _closing.Token);
     }
+
+    private sealed record ReceivedChunk(byte[] Bytes, TimeSpan Elapsed);
 
     private sealed record StreamRequest(string Method, string Path, string? Host, string? Range)
     {

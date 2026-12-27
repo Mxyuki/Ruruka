@@ -313,6 +313,8 @@ interface BridgeApi {
   'player.releaseFromHost': [void, boolean];
   /** Host side: applies the pause or seek of a friend allowed to control playback. */
   'player.applyControl': [{ positionSeconds: number | null; isPaused: boolean | null }, boolean];
+  /** Writes a short message over the picture of the open player. */
+  'player.showMessage': [{ text: string; seconds: number }, boolean];
   /** The frame taken by the capture button as PNG in base64; null once the workshop closed. */
   'capture.getFrame': [{ withSubtitles: boolean }, string | null];
   /** Asks where to save, then cuts the clip from the original file; null when the user cancelled. */
@@ -380,6 +382,8 @@ export interface BridgeEvents {
   'player.sync': { mediaId: number; episode: number; positionSeconds: number; durationSeconds: number; isPaused: boolean };
   /** The person at this player paused or seeked; sync corrections don't count. Exactly one value is set. */
   'player.userControl': { mediaId: number; episode: number; positionSeconds: number | null; isPaused: boolean | null };
+  /** The episode is loaded and can play, or its stream ran dry (`isReady` false) until the next event. */
+  'player.buffer': { mediaId: number; episode: number; isReady: boolean };
   /** The player reads these bytes of a stream: answer through `deliverStreamChunk`. */
   'stream.chunkNeeded': { requestId: string; offset: number; length: number };
   /** The episode reached its end; with isPlayerKeptOpen, mpv stays open on the last frame. */

@@ -8,11 +8,8 @@ public sealed class StreamingTests
 {
     private static readonly byte[] File = Enumerable.Range(0, 3_500_000).Select(index => (byte)(index % 251)).ToArray();
 
-    private static LoopbackStreamServer NewServer(List<long>? offsets = null) => new((offset, length, _) =>
-    {
-        offsets?.Add(offset);
-        return Task.FromResult(File.AsSpan((int)offset, length).ToArray());
-    }, File.Length, ".mkv");
+    private static LoopbackStreamServer NewServer() => new((offset, length, _) =>
+        Task.FromResult(File.AsSpan((int)offset, length).ToArray()), File.Length, ".mkv");
 
     [Theory]
     [InlineData("bytes=0-", 0, 99)]
@@ -85,18 +82,56 @@ public sealed class StreamingTests
     }
 
     [Fact]
-    public async Task Server_StopsAskingForChunksWhenTheReaderLeaves()
+    public async Task Server_StopsAskingForChunksWhenTheReaderStopsReading()
     {
-        var offsets = new List<long>();
-        using var server = NewServer(offsets);
+        var requestCount = 0;
+        using var server = new LoopbackStreamServer((_, length, _) =>
+        {
+            Interlocked.Increment(ref requestCount);
+            return Task.FromResult(new byte[length]);
+        }, 4L * 1024 * 1024 * 1024, ".mkv");
         using var client = new HttpClient();
 
-        using (await client.GetAsync(server.Url, HttpCompletionOption.ResponseHeadersRead))
-        {
-            await Task.Delay(100);
-        }
-        await Task.Delay(100);
+        using var response = await client.GetAsync(server.Url, HttpCompletionOption.ResponseHeadersRead);
+        await Task.Delay(500);
+        var countOnceFull = Volatile.Read(ref requestCount);
+        await Task.Delay(500);
 
-        Assert.True(offsets.Count <= 4);
+        Assert.InRange(countOnceFull, 1, 400);
+        Assert.Equal(countOnceFull, Volatile.Read(ref requestCount));
+    }
+
+    [Fact]
+    public async Task Server_AsksAgainAfterARefusalOrATimeout()
+    {
+        var attempts = 0;
+        using var server = new LoopbackStreamServer((offset, length, _) => Interlocked.Increment(ref attempts) switch
+        {
+            1 => Task.FromResult(Array.Empty<byte>()),
+            2 => Task.FromException<byte[]>(new TimeoutException()),
+            _ => Task.FromResult(File.AsSpan((int)offset, length).ToArray()),
+        }, File.Length, ".mkv");
+        using var client = new HttpClient();
+
+        Assert.Equal(File, await client.GetByteArrayAsync(server.Url));
+    }
+
+    [Fact]
+    public async Task Server_AsksForSeveralChunksAtOnceAndKeepsTheirOrder()
+    {
+        var active = 0;
+        var mostActive = 0;
+        using var server = new LoopbackStreamServer(async (offset, length, cancellation) =>
+        {
+            var current = Interlocked.Increment(ref active);
+            mostActive = Math.Max(mostActive, current);
+            await Task.Delay(offset % 3 == 0 ? 60 : 10, cancellation);
+            Interlocked.Decrement(ref active);
+            return File.AsSpan((int)offset, length).ToArray();
+        }, File.Length, ".mkv");
+        using var client = new HttpClient();
+
+        Assert.Equal(File, await client.GetByteArrayAsync(server.Url));
+        Assert.True(mostActive > 1);
     }
 }

@@ -2,7 +2,8 @@
 const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
 // <-- Fenêtre cachée dans la barre des tâches, Chromium espace les minuteurs jusqu'à une minute : 2 minutes de keep-alive tiennent le coup -->
 const keepAliveSeconds = 120;
-const pingIntervalMs = 50_000;
+const pingIntervalMs = 25_000;
+const connectTimeoutMs = 15_000;
 const topicRoot = 'ruruka/watch/v1';
 
 const packetConnect = 0x10;
@@ -24,6 +25,11 @@ export interface RelayMessage {
 
 export interface RelayOptions {
   code: string;
+  /**
+   * Same value at each reconnection of this PC: the relay then closes the old connection at once, instead of
+   * announcing its departure three minutes later, once this PC is long back.
+   */
+  peerId: string;
   channels: string[];
   /** Sent by the broker, retained or not, once the connection drops without a goodbye. */
   lastWill: { channel: string; payload: unknown; isRetained: boolean };
@@ -166,12 +172,14 @@ const isConnAckAccepted = (frame: Uint8Array) => frame[0] === packetConnAck && f
 export async function joinRelayRoom(options: RelayOptions): Promise<RelayRoom> {
   const { topic, key } = await deriveRoomKeys(options.code);
   const willMessage = await seal(key, options.lastWill.payload);
-  const clientId = `ruruka-${crypto.randomUUID().slice(0, 18)}`;
+  const clientId = `ruruka-${options.peerId.slice(0, 18)}`;
   const socket = new WebSocket(brokerUrl, 'mqtt');
   socket.binaryType = 'arraybuffer';
 
   let isConnected = false;
   let isClosedByUs = false;
+  let isDropReported = false;
+  let hasHeardSincePing = true;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   const send = (bytes: Uint8Array) => socket.readyState === WebSocket.OPEN && socket.send(bytes);
 
@@ -186,7 +194,26 @@ export async function joinRelayRoom(options: RelayOptions): Promise<RelayRoom> {
     },
   };
 
+  const reportDrop = () => {
+    if (pingTimer) clearInterval(pingTimer);
+    if (isClosedByUs || isDropReported) return;
+    isDropReported = true;
+    options.onClose();
+  };
+
+  // <-- Une connexion morte ne se ferme pas toute seule avant longtemps : sans réponse au dernier signe de vie, on repart sur une neuve -->
+  const ping = () => {
+    if (!hasHeardSincePing) {
+      socket.close();
+      reportDrop();
+      return;
+    }
+    hasHeardSincePing = false;
+    send(new Uint8Array([packetPingReq, 0]));
+  };
+
   return new Promise((resolve, reject) => {
+    const connectTimer = setTimeout(() => socket.close(), connectTimeoutMs);
     socket.addEventListener('open', () => {
       send(connectPacket(clientId, `${topic}/${options.lastWill.channel}`, willMessage, options.lastWill.isRetained));
     });
@@ -194,6 +221,7 @@ export async function joinRelayRoom(options: RelayOptions): Promise<RelayRoom> {
     socket.addEventListener('message', ({ data }) => {
       if (!(data instanceof ArrayBuffer)) return;
       const frame = new Uint8Array(data);
+      hasHeardSincePing = true;
       if (!isConnected) {
         if (!isConnAckAccepted(frame)) {
           socket.close();
@@ -201,9 +229,10 @@ export async function joinRelayRoom(options: RelayOptions): Promise<RelayRoom> {
           return;
         }
         isConnected = true;
+        clearTimeout(connectTimer);
         options.channels.forEach((channel, index) => send(subscribePacket(index + 1, `${topic}/${channel}`)));
         // <-- MQTT exige un signe de vie avant la fin du keep-alive, sinon le relais coupe et envoie le testament -->
-        pingTimer = setInterval(() => send(new Uint8Array([packetPingReq, 0])), pingIntervalMs);
+        pingTimer = setInterval(ping, pingIntervalMs);
         resolve(room);
         return;
       }
@@ -216,12 +245,12 @@ export async function joinRelayRoom(options: RelayOptions): Promise<RelayRoom> {
     });
 
     socket.addEventListener('close', () => {
-      if (pingTimer) clearInterval(pingTimer);
+      clearTimeout(connectTimer);
       if (!isConnected) {
         reject(new Error('Impossible de joindre le relais des séances.'));
         return;
       }
-      if (!isClosedByUs) options.onClose();
+      reportDrop();
     });
   });
 }

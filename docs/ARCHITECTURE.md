@@ -129,7 +129,8 @@ Methods are typed in `web/src/lib/bridge.ts` (`BridgeApi`) and registered in
 | `player.detect` / `player.setPath` / `player.play` | Find or pick mpv, launch an episode with tracking |
 | `player.screens` | The monitors (Windows device name, number, size, primary, the one Ruruka is on), for the player window setting |
 | `player.followHost` / `player.releaseFromHost` | Keep this PC's player on the host's position, or stop |
-| `player.applyControl` | Host: apply the pause or seek of a friend allowed to control playback |
+| `player.applyControl` | Host: apply the pause or seek of a friend allowed to control playback, or the pause that waits for friends |
+| `player.showMessage` | Write a short message over the picture |
 | `capture.getFrame` | The frame the player's capture button froze, as PNG in base64 (`withSubtitles` picks the copy with the subtitles drawn). Null once the workshop closed |
 | `capture.getFrameAt` | The picture at a given second, as JPEG in base64 (a one-frame mpv run, `FrameGrabber`; `withSubtitles` draws them). Shown over the workshop's frame while a clip bound is moved or typed. Null when a newer request replaced it |
 | `capture.previewClip` | A small MP4 (360p, first minute at most) of the range with the chosen crop and subtitles, as base64. Null when a newer preview replaced it |
@@ -161,6 +162,7 @@ Methods are typed in `web/src/lib/bridge.ts` (`BridgeApi`) and registered in
 | `player.progress` | `{ mediaId, episode, positionSeconds, durationSeconds }`. At most every 15 s while mpv plays, plus once as soon as the duration is known |
 | `player.sync` | `{ mediaId, episode, positionSeconds, durationSeconds, isPaused }`. On pause, after a seek and every 2 s, driven by mpv's own position updates |
 | `player.userControl` | `{ mediaId, episode, positionSeconds, isPaused }`. The person at this player paused or seeked; changes Ruruka asked for itself don't count. One value is null |
+| `player.buffer` | `{ mediaId, episode, isReady }`. The episode is loaded (a stream: 8 s in advance), or its stream ran dry |
 | `stream.chunkNeeded` | `{ requestId, offset, length }`. mpv reads these bytes of a stream; the UI answers on `stream.ruruka/chunk` |
 | `capture.ready` | `{ mediaId, episode, title, positionSeconds, durationSeconds, hasSubtitles, canClip }`. The capture button of the Ruruka player was pressed and the frames are on disk |
 | `capture.failed` | `{ message }`. The frame couldn't be taken |
@@ -259,6 +261,9 @@ default 1 s, a disk that stalls for a moment froze the picture. To leave the GPU
 backdrop stands still while an episode plays, and the Lua script uses the observed `time-remaining` instead of asking for it again at
 each frame.
 
+**Timer precision.** The bundled mpv starts with `MPV_HRT=always`: it raises the Windows timer resolution once instead of
+twice around every short wait. Micro-freezes were captured with its threads blocked inside that call (`NtSetTimerResolution`).
+
 **Discord activity.** The bundled player reports to `DiscordPresence`, through `IPlaybackListener`, and so does the user's own mpv when Ruruka launches it and `AppSettings.IsOwnMpvShownOnDiscord` is on (default on; the IPC pipe gives the same position). Ruruka can't turn off a Discord script of the user's own mpv config, so both activities may show. All of it only while `AppSettings.IsDiscordPresenceShown` is on (default on). The listener belongs to the mpv session, so an episode loaded into that window keeps it. Each `player.sync` point wakes one worker that keeps only the latest state: Discord being slow or closed never holds up tracking, and no timer runs. It skips an update when the bar's end stays within 4 s (a pause, a seek or a new speed moves it), waits 4 s after each send (Discord allows 5 per 20 s) and tries to connect at most every 30 s. The pipe stays open while the app runs, because accepted invitations arrive on it. The activity is type Watching with start and end times, which draw Discord's time bar. `status_display_type` puts the anime in the status of the member list, while the profile keeps « Ruruka » as its heading with the anime below; a pause removes them and writes the time in the text. The AniList cover is the large image and the icon from the repository its small badge. With nothing to show, the activity is cleared; turning the setting off closes the pipe, which also ends invitations in both directions.
 
 **Browsing on Discord.** With `AppSettings.IsBrowsingShownOnDiscord` (off by default), `state/discordBrowsing.svelte.ts` sends the shown tab (`lib/discordBrowsing.ts`: the subject of a media, character, staff or studio page, else the page's name; another user's profile stays anonymous) or the song playing in « La bande-son » (Listening type, the anime's cover). The host shows it last, after an episode and a hosted session, and only while the window is used: `MainForm` reports whether it is shown (not minimized, not in the tray) and focused; after the focus is lost, the page stays 2 minutes (a glance at Discord shouldn't erase it) and one delayed refresh clears it, with no timer running.
@@ -348,9 +353,18 @@ Only a « vu » change seen live counts, so joining after the host's threshold d
 The friend's own mpv keeps priority while it plays. Friends announce themselves on a `friends` channel
 (their last will says goodbye). The host's last will is a retained `lost` state: friends wait for the host
 to reconnect, and only a closed session (`ended`, also sent when the app quits) ends theirs. A dropped
-connection is retried 5 times with the same code. The topic is an HKDF hash of the code and every
+connection is retried with the same code for about ten minutes. The MQTT client id stays the same across reconnections, so
+the broker closes the old connection at once; with a new id it only noticed three minutes later, and its last will then
+announced the departure of someone long back. Goodbyes also carry the connection they belong to, and a late one is ignored.
+A friend whose connection dropped keeps their place and rights for 90 s, and « lost » keeps the known episode and stream,
+since the direct link doesn't depend on the relay. The topic is an HKDF hash of the code and every
 message is AES-GCM sealed with a key derived from it, so the public broker (where anyone can list topics)
 can neither read nor forge session messages.
+
+**Starting together.** `state/startTogether.svelte.ts` pauses the host's player when an episode starts in « files » or « stream »
+mode, until each friend who plays it too has sent `ready` on the `friends` channel (from `player.buffer`), then resumes for
+everyone. A stream dry for more than 1.5 s (`stalled`) does the same mid-episode. Pressing play skips the wait for that
+episode, as do 45 s of waiting. Friends on an older version don't announce `canReportBuffer` and are never waited for.
 
 **Friends without a player.** A friend watching the host's screen share has no mpv here, so nothing reports playback. `groupWatch` sends the episode from the host's state in `discord.setSession`, and `DiscordPresence` uses it when no local player reports one. It follows the host's updates (every 15 s), and a host's pause doesn't reach it.
 
@@ -386,6 +400,14 @@ read the next episode, and `lib/streamWindow.ts` refuses bytes more than about 3
 index areas at both ends of the file. Friends allowed to control playback skip that limit, since their seek arrives before the host moves. Bytes stay in mpv's memory cache. The original file travels as is, so nothing is transcoded,
 and each friend picks among the file's own subtitles. Subtitles in separate `.ass` files next to the video are not sent, and burned-in
 ones can't be removed. Links fail on some networks (both sides behind strict NAT): the friend is told to use the screen share.
+
+**A stream over a long distance.** One WebRTC connection at 220 ms of round trip gave about 5 Mbit/s when chunks were asked one by
+one, less than many episodes need. The host offers up to 4 parallel connections (`laneCount` in `admit`, `lane` in each signal;
+older versions use one), and `LoopbackStreamServer` keeps 2 to 16 chunks of 256 KiB in flight depending on how fast they arrive.
+Measured with a simulated link, that at least doubles the rate. mpv takes a cut answer for the end of the episode, so the
+server asks a refused or lost chunk again for as long as mpv waits, and a dropped link is asked for again for about two minutes.
+`cache-secs` keeps mpv's read-ahead (90 s) under the limit of `streamWindow.ts`: without it, mpv filled 256 MiB during a pause,
+was refused by the host, and ended the episode early.
 
 **Calendar.** `/calendar` shows the current month and the months ahead; earlier months aren't offered. `pages/calendar/calendar.svelte.ts` keeps what's on screen; the dates come from `pages/calendar/airingForecast.ts`, a pure function. CURRENT and REPEATING entries show every episode, PLANNING entries only episode 1.
 Dates come from two queries, cached 15 minutes: `fetchAiringPlans` (one request per 50 media, up to 25 upcoming episodes each, plus `startDate`) and `fetchAiredEpisodes`, for the episodes already aired since three weeks before the first visible day. `Media.airingSchedule` can't be filtered by date, hence the second, paged query (6 pages at most). Sending `episode: null` makes AniList answer with no rows, so the variable must be left out.

@@ -31,6 +31,7 @@
   import { playback } from './state/playback.svelte';
   import { session } from './state/session.svelte';
   import { sharedWatches } from './state/sharedWatches.svelte';
+  import { startTogether } from './state/startTogether.svelte';
   import { watchStream } from './state/watchStream.svelte';
   import { toasts } from './state/toasts.svelte';
   import { updates } from './state/updates.svelte';
@@ -104,6 +105,7 @@
     discordBrowsing.init();
     groupWatch.init();
     watchStream.init();
+    startTogether.init();
     capture.init();
     ffmpeg.init();
     void session.init();

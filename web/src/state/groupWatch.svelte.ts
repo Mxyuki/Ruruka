@@ -23,7 +23,12 @@ const clockProbeCount = 5;
 const clockProbeGapMs = 250;
 /** The host's older points are still on their way when a friend acts: following them would undo the action for a moment. */
 const controlGraceMs = 1_500;
-const reconnectDelaysMs = [2_000, 5_000, 15_000, 30_000, 60_000];
+const reconnectDelaysMs = [1_000, 2_000, 5_000, 15_000];
+const lastReconnectDelayMs = 30_000;
+/** About ten minutes: a box that restarts or a PC waking up doesn't end the session. */
+const maxReconnectAttempts = 24;
+/** A friend whose connection dropped keeps their place and rights this long. */
+const dropGraceMs = 90_000;
 
 export const hostPeerId = 'host';
 
@@ -98,10 +103,29 @@ interface HostState {
   members: Friend[];
 }
 
+/** What a friend's player tells the host: it can play, its stream ran dry, or it no longer follows. */
+export type BufferState = 'ready' | 'stalled' | 'stopped';
+
+export interface FriendBuffer {
+  friendId: string;
+  state: BufferState;
+  mediaId: number | null;
+  episode: number | null;
+}
+
 interface FriendNotice {
-  type: 'join' | 'leave' | 'syncRequest' | 'ping';
+  type: 'join' | 'leave' | 'syncRequest' | 'ping' | BufferState;
   friendId: string;
   name: string;
+  /** This PC's connection to the relay, so a late goodbye from an older one is ignored; missing from older versions. */
+  connectionId?: string;
+  /** Goodbyes only: sent by the relay because the connection dropped, not by the friend leaving. */
+  isDropped?: boolean;
+  /** Joins only: this version tells when its player has loaded an episode. */
+  canReportBuffer?: boolean;
+  /** Buffer states only: the episode they are about. */
+  mediaId?: number;
+  episode?: number;
   /** Pings only: this PC's clock when the probe left. */
   sentAt?: number;
 }
@@ -201,11 +225,24 @@ function asStreamSignal(value: unknown): StreamSignal | null {
   return { type, from, to, name, signal };
 }
 
+const noticeTypes: readonly unknown[] = ['join', 'leave', 'syncRequest', 'ping', 'ready', 'stalled', 'stopped'] satisfies FriendNotice['type'][];
+const isNoticeType = (value: unknown): value is FriendNotice['type'] => noticeTypes.includes(value);
+
 function asFriendNotice(value: unknown): FriendNotice | null {
   if (!isRecord(value)) return null;
-  const { type, friendId, name, sentAt } = value;
-  if ((type !== 'join' && type !== 'leave' && type !== 'syncRequest' && type !== 'ping') || typeof friendId !== 'string' || typeof name !== 'string') return null;
-  return { type, friendId, name, sentAt: typeof sentAt === 'number' ? sentAt : undefined };
+  const { type, friendId, name, sentAt, connectionId, isDropped, canReportBuffer, mediaId, episode } = value;
+  if (!isNoticeType(type) || typeof friendId !== 'string' || typeof name !== 'string') return null;
+  return {
+    type,
+    friendId,
+    name,
+    sentAt: typeof sentAt === 'number' ? sentAt : undefined,
+    connectionId: typeof connectionId === 'string' ? connectionId : undefined,
+    isDropped: isDropped === true,
+    canReportBuffer: canReportBuffer === true,
+    mediaId: typeof mediaId === 'number' ? mediaId : undefined,
+    episode: typeof episode === 'number' ? episode : undefined,
+  };
 }
 
 function asClockReply(value: unknown): ClockReply | null {
@@ -251,6 +288,10 @@ class GroupWatch {
   private readonly syncClock = new SyncClock();
   private ignoreHostUntil = 0;
   private streamHooks: StreamHooks | null = null;
+  private waitHooks: WaitHooks | null = null;
+  private friendConnectionIds = new Map<string, string | undefined>();
+  private bufferReporterIds = new Set<string>();
+  private departureTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private room: RelayRoom | null = null;
   private connectionId = '';
   private readonly friendId = crypto.randomUUID();
@@ -303,11 +344,33 @@ class GroupWatch {
     this.streamHooks = hooks;
   }
 
+  /** Connects the store that holds the episode until friends have loaded it, which depends on this one. */
+  connectWait(hooks: WaitHooks): void {
+    this.waitHooks = hooks;
+  }
+
+  /** Host side: whether a friend's Ruruka tells when its player is ready. */
+  canReportBuffer(friendId: string): boolean {
+    return this.bufferReporterIds.has(friendId);
+  }
+
+  /** Friend side: tells the host whether this PC's player can play. */
+  reportBuffer(state: BufferState, episode: { mediaId: number; episode: number } | null): void {
+    if (this.role !== 'joined') return;
+    this.room
+      ?.publish(friendsChannel, { ...this.notice(state), mediaId: episode?.mediaId, episode: episode?.episode }, false)
+      .catch((error: unknown) => toasts.error(error, 'Impossible de prévenir l’hôte'));
+  }
+
   init(): void {
     on('discord.joinAsked', (asked) => this.offerJoin(asked));
     on('player.started', ({ mediaId, episode }) => {
+      // <-- Le fichier du flux arrive juste après : l'ancien ne doit pas partir sous le nom du nouvel épisode -->
+      this.streamedFile = null;
       this.share({ mediaId, episode, positionSeconds: 0, durationSeconds: 0, isWatched: false });
-      if (this.role === 'hosting' && this.mode === 'stream') this.streamHooks?.onHostEpisodeStarted();
+      if (this.role !== 'hosting') return;
+      if (this.mode === 'stream') this.streamHooks?.onHostEpisodeStarted();
+      if (this.mode !== 'screen') this.waitHooks?.onEpisodeStarted({ mediaId, episode });
     });
     on('player.sync', (point) => this.handleOwnSyncPoint(point));
     on('player.userControl', (control) => this.sendControl(control));
@@ -394,6 +457,7 @@ class GroupWatch {
 
   /** Friend side: returns to normal playback; the episode stays open. */
   stopFollowingHost(): void {
+    if (this.following !== 'none') this.reportBuffer('stopped', null);
     this.following = 'none';
     invoke('player.releaseFromHost').catch((error: unknown) => toasts.error(error, 'Impossible de libérer le lecteur'));
   }
@@ -413,7 +477,7 @@ class GroupWatch {
     const room = this.room;
     const role = this.role;
     this.reset();
-    this.streamHooks?.onSessionClosed();
+    this.closeSessionStores();
     if (!room) return;
     try {
       if (role === 'hosting') await room.publish(stateChannel, this.hostState('ended'), true);
@@ -428,25 +492,35 @@ class GroupWatch {
   private async connect(code: string, role: Exclude<GroupWatchRole, 'idle'>): Promise<void> {
     if (this.room || this.isConnecting) return;
     this.isConnecting = true;
+    const isReconnection = this.role !== 'idle';
     this.connectionId = crypto.randomUUID();
     try {
-      this.room = await joinRelayRoom({
+      const room = await joinRelayRoom({
         code,
+        peerId: this.friendId,
         channels: role === 'hosting' ? [friendsChannel, signalChannel, controlChannel] : [stateChannel, syncChannel, signalChannel, clockChannel],
         lastWill:
           role === 'hosting'
             ? { channel: stateChannel, payload: this.hostState('lost'), isRetained: true }
-            : { channel: friendsChannel, payload: this.notice('leave'), isRetained: false },
+            : { channel: friendsChannel, payload: { ...this.notice('leave'), isDropped: true }, isRetained: false },
         onMessage: (message) => this.routeMessage(role, message),
         onClose: () => this.handleConnectionLost(code, role),
       });
+      // <-- La séance a été fermée ici pendant la reconnexion : on ne la rouvre pas -->
+      if (isReconnection && this.role === 'idle') {
+        if (role === 'hosting') await room.publish(stateChannel, this.hostState('ended'), true);
+        room.close();
+        return;
+      }
+      this.room = room;
       this.code = code;
       this.role = role;
       this.reconnectAttempt = 0;
       this.isReconnecting = false;
       if (role === 'hosting') await this.publishHostState();
       else {
-        await this.room.publish(friendsChannel, this.notice('join'), false);
+        await this.room.publish(friendsChannel, this.joinNotice(), false);
+        if (this.following !== 'none') this.requestHostPosition();
         void this.calibrateClock();
       }
       this.updateDiscordSession();
@@ -476,7 +550,7 @@ class GroupWatch {
 
   // <-- Un ami devant le partage d'écran de l'hôte n'a aucun lecteur ici : l'activité vient de l'état de la séance -->
   private followedEpisode(): SessionEpisode | null {
-    const shared = this.remote?.shared;
+    const shared = this.remote?.status === 'playing' ? this.remote.shared : null;
     if (!shared) return null;
     const { mediaId, episode, positionSeconds, durationSeconds, media } = shared;
     return { mediaId, episode, title: media.title.userPreferred, coverUrl: media.coverImage.large, positionSeconds, durationSeconds };
@@ -505,13 +579,13 @@ class GroupWatch {
   // <-- Coupure réseau : on retente quelques fois avec le même code, la séance n'est pas finie pour autant -->
   private handleConnectionLost(code: string, role: Exclude<GroupWatchRole, 'idle'>): void {
     this.room = null;
-    const delay = reconnectDelaysMs[this.reconnectAttempt];
-    if (delay === undefined) {
+    if (this.reconnectAttempt >= maxReconnectAttempts) {
       this.reset();
-      this.streamHooks?.onSessionClosed();
+      this.closeSessionStores();
       toasts.error('La connexion au relais est perdue, la séance est terminée.');
       return;
     }
+    const delay = reconnectDelaysMs[this.reconnectAttempt] ?? lastReconnectDelayMs;
     this.isReconnecting = true;
     this.reconnectAttempt++;
     this.reconnectTimer = setTimeout(() => {
@@ -520,7 +594,16 @@ class GroupWatch {
     }, delay);
   }
 
+  private closeSessionStores(): void {
+    this.streamHooks?.onSessionClosed();
+    this.waitHooks?.onSessionClosed();
+  }
+
   private reset(): void {
+    for (const timer of this.departureTimers.values()) clearTimeout(timer);
+    this.departureTimers.clear();
+    this.friendConnectionIds.clear();
+    this.bufferReporterIds.clear();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     this.stopFollowing();
@@ -577,6 +660,7 @@ class GroupWatch {
       this.shared = { ...this.shared, positionSeconds: point.positionSeconds, durationSeconds: point.durationSeconds };
     }
     this.publishSyncPoint();
+    if (this.role === 'hosting' && this.isSharing(point)) this.waitHooks?.onOwnSyncPoint(point);
   }
 
   private publishSyncPoint(): void {
@@ -645,7 +729,11 @@ class GroupWatch {
   }
 
   private notice(type: FriendNotice['type']): FriendNotice {
-    return { type, friendId: this.friendId, name: session.viewer?.name ?? 'Un détective' };
+    return { type, friendId: this.friendId, name: session.viewer?.name ?? 'Un détective', connectionId: this.connectionId };
+  }
+
+  private joinNotice(): FriendNotice {
+    return { ...this.notice('join'), canReportBuffer: true };
   }
 
   private async publishHostState(): Promise<void> {
@@ -669,19 +757,54 @@ class GroupWatch {
       this.room?.publish(clockChannel, reply, false).catch((error: unknown) => toasts.error(error, 'Impossible de répondre à la mesure de l’ami'));
       return;
     }
-    const others = this.friends.filter((friend) => friend.friendId !== notice.friendId);
-    const isNew = others.length === this.friends.length;
-    if (notice.type === 'leave') {
-      if (!isNew) toasts.show(`${notice.name} a quitté la séance.`, 'info');
-      this.friends = others;
-      this.announceFriends();
-      if (this.isController(notice.friendId)) this.setController(notice.friendId, false);
-      if (this.isStreamAllowed(notice.friendId)) this.setStreamAllowed(notice.friendId, false);
+    if (notice.type === 'ready' || notice.type === 'stalled' || notice.type === 'stopped') {
+      this.waitHooks?.onFriendBuffer({ friendId: notice.friendId, state: notice.type, mediaId: notice.mediaId ?? null, episode: notice.episode ?? null });
       return;
     }
+    if (notice.type === 'leave') {
+      this.handleDeparture(notice);
+      return;
+    }
+    const others = this.friends.filter((friend) => friend.friendId !== notice.friendId);
+    const isNew = others.length === this.friends.length;
+    this.cancelDeparture(notice.friendId);
+    this.friendConnectionIds.set(notice.friendId, notice.connectionId);
+    if (notice.canReportBuffer) this.bufferReporterIds.add(notice.friendId);
     if (isNew) toasts.show(`${notice.name} a rejoint la séance !`, 'info', undefined, groupWatchPath);
     this.friends = [...others, { friendId: notice.friendId, name: notice.name }];
     this.announceFriends();
+  }
+
+  // <-- Une coupure n'est pas un départ : l'ami garde sa place et ses droits le temps de revenir, et l'adieu d'une vieille connexion ne compte pas -->
+  private handleDeparture({ friendId, name, connectionId, isDropped }: FriendNotice): void {
+    if (connectionId && connectionId !== this.friendConnectionIds.get(friendId)) return;
+    this.cancelDeparture(friendId);
+    if (!isDropped) {
+      this.removeFriend(friendId, name);
+      return;
+    }
+    this.departureTimers.set(
+      friendId,
+      setTimeout(() => this.removeFriend(friendId, name), dropGraceMs),
+    );
+  }
+
+  private cancelDeparture(friendId: string): void {
+    clearTimeout(this.departureTimers.get(friendId));
+    this.departureTimers.delete(friendId);
+  }
+
+  private removeFriend(friendId: string, name: string): void {
+    this.departureTimers.delete(friendId);
+    this.friendConnectionIds.delete(friendId);
+    this.bufferReporterIds.delete(friendId);
+    this.waitHooks?.onFriendGone(friendId);
+    const others = this.friends.filter((friend) => friend.friendId !== friendId);
+    if (others.length !== this.friends.length) toasts.show(`${name} a quitté la séance.`, 'info');
+    this.friends = others;
+    this.announceFriends();
+    if (this.isController(friendId)) this.setController(friendId, false);
+    if (this.isStreamAllowed(friendId)) this.setStreamAllowed(friendId, false);
   }
 
   // <-- Les états sont traités dans l'ordre d'arrivée, même quand il faut d'abord charger l'anime -->
@@ -695,8 +818,10 @@ class GroupWatch {
 
   private async applyHostState(state: HostState, isRetained: boolean): Promise<void> {
     if (this.role !== 'joined') return;
+    // <-- L'adieu d'une ancienne connexion de l'hôte peut arriver après son retour : il ne compte plus -->
+    if (state.status === 'lost' && this.hostConnectionId && this.hostConnectionId !== state.connectionId) return;
     // <-- L'hôte s'est reconnecté : il a oublié qui était là, on se présente à nouveau -->
-    if (this.hostConnectionId && this.hostConnectionId !== state.connectionId) void this.room?.publish(friendsChannel, this.notice('join'), false);
+    if (this.hostConnectionId && this.hostConnectionId !== state.connectionId) void this.room?.publish(friendsChannel, this.joinNotice(), false);
     this.hostConnectionId = state.connectionId;
 
     if (state.status === 'ended') {
@@ -704,11 +829,19 @@ class GroupWatch {
       toasts.show(isRetained ? 'Cette séance est déjà terminée.' : `${state.hostName} a fermé la séance.`, 'info');
       return;
     }
+    // <-- Coupure de l'hôte : l'adieu date de sa connexion, on garde donc l'épisode et le flux connus, qui continuent en direct -->
+    if (state.status === 'lost' && this.remote) {
+      this.remote = { ...this.remote, status: 'lost' };
+      this.updateDiscordSession();
+      this.stopFollowing();
+      return;
+    }
     const previous = this.remote?.shared;
     if (state.status !== 'playing' || !state.shared) {
       this.remote = { hostName: state.hostName, status: state.status, shared: null, mode: state.mode, stream: state.stream, controllerIds: state.controllerIds, streamAllowedIds: state.streamAllowedIds, members: state.members };
       this.updateDiscordSession();
       this.stopFollowing();
+      if (state.status === 'idle') this.streamHooks?.onRemoteStopped();
       return;
     }
 
@@ -755,6 +888,17 @@ interface StreamHooks {
   onSignal: (signal: StreamSignal) => void;
   onHostEpisodeStarted: () => void;
   onRemoteChanged: () => void;
+  /** The host closed its player: nothing more will come from its file. */
+  onRemoteStopped: () => void;
+  onSessionClosed: () => void;
+}
+
+/** What the store waiting for friends reacts to; it imports this store, so this store only calls back. */
+interface WaitHooks {
+  onEpisodeStarted: (episode: { mediaId: number; episode: number }) => void;
+  onOwnSyncPoint: (point: SyncPoint) => void;
+  onFriendBuffer: (buffer: FriendBuffer) => void;
+  onFriendGone: (friendId: string) => void;
   onSessionClosed: () => void;
 }
 

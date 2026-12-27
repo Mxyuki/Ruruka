@@ -1,10 +1,17 @@
-import { asPeerSignal, openHostLink, openViewerLink, type ChunkRequest, type PeerLink, type ViewerLink } from '../api/streamPeer';
+import { asPeerSignal, maxLaneCount, openHostLink, openViewerLink, type ChunkRequest, type PeerLink, type ViewerLink } from '../api/streamPeer';
 import { deliverStreamChunk, invoke, on, readSharedChunk } from '../lib/bridge';
 import { groupWatchPath } from '../lib/routes';
 import { isRangeAllowed } from '../lib/streamWindow';
 import { groupWatch, hostPeerId, type StreamSignal } from './groupWatch.svelte';
 import { playback } from './playback.svelte';
 import { toasts } from './toasts.svelte';
+
+/** A dropped link is asked for again at this pace, while the player keeps waiting for its bytes. */
+const relinkDelayMs = 10_000;
+const maxRelinkAttempts = 12;
+/** Before anything played, a refused direct connection is most likely definitive: one more try is enough. */
+const maxFirstLinkAttempts = 1;
+const reportedFailureCount = 20;
 
 export type ViewerStatus = 'waiting' | 'connecting' | 'connected';
 
@@ -33,7 +40,9 @@ class WatchStream {
   private fileKey: string | null = null;
   /** Friend side: the last file asked for alone, so leaving the stream or closing the player doesn't ask again. */
   private autoRequestedFileKey: string | null = null;
-  private hasReportedChunkFailure = false;
+  private chunkFailureCount = 0;
+  private relinkAttempt = 0;
+  private relinkTimer: ReturnType<typeof setTimeout> | null = null;
 
   init(): void {
     groupWatch.connectStream({
@@ -43,11 +52,12 @@ class WatchStream {
         this.requestIfAllowed();
         void this.playRemoteFile();
       },
+      onRemoteStopped: () => this.endRemoteFile(),
       onSessionClosed: () => this.stopAll(),
     });
     on('stream.chunkNeeded', (request) => void this.fetchChunk(request));
     on('player.closed', () => {
-      if (this.linkStatus === 'connected') this.leaveStream();
+      if (this.linkStatus !== 'idle' && this.fileKey) this.leaveStream();
     });
   }
 
@@ -78,14 +88,16 @@ class WatchStream {
 
   private admit(friendId: string): void {
     this.setViewerStatus(friendId, 'connecting');
-    const link = openHostLink({
+    const link: PeerLink = openHostLink({
       onSignal: (signal) => groupWatch.sendSignal({ type: 'peer', to: friendId, signal }),
       onConnected: () => this.setViewerStatus(friendId, 'connected'),
-      onClosed: () => this.forgetViewer(friendId),
+      onClosed: () => {
+        if (this.hostLinks.get(friendId) === link) this.forgetViewer(friendId);
+      },
       readChunk: (request) => this.readChunk(friendId, request),
     });
     this.hostLinks.set(friendId, link);
-    groupWatch.sendSignal({ type: 'admit', to: friendId, signal: null });
+    groupWatch.sendSignal({ type: 'admit', to: friendId, signal: { laneCount: maxLaneCount } });
   }
 
   private dropViewer(friendId: string): void {
@@ -104,6 +116,7 @@ class WatchStream {
   leaveStream(): void {
     const link = this.viewerLink;
     this.viewerLink = null;
+    this.stopRelinking();
     this.linkStatus = 'idle';
     this.fileKey = null;
     link?.close();
@@ -117,7 +130,7 @@ class WatchStream {
         this.handleViewerRequest(message);
         break;
       case 'admit':
-        this.connectToHost();
+        this.connectToHost(laneCountOf(message.signal));
         break;
       case 'refuse':
         this.handleRefusal();
@@ -131,7 +144,16 @@ class WatchStream {
   // <-- Un ami à qui l'hôte a ouvert le flux entre sans attendre de clic -->
   private handleViewerRequest({ from, name }: StreamSignal): void {
     if (groupWatch.role !== 'hosting' || groupWatch.mode !== 'stream') return;
-    if (this.viewers.some((viewer) => viewer.friendId === from)) return;
+    const known = this.viewers.find((viewer) => viewer.friendId === from);
+    // <-- Il redemande : son lien est tombé chez lui avant qu'on ne le voie ici, on lui en ouvre un neuf -->
+    if (known && known.status !== 'waiting') {
+      const oldLink = this.hostLinks.get(from);
+      this.hostLinks.delete(from);
+      oldLink?.close();
+      this.admit(from);
+      return;
+    }
+    if (known) return;
     this.viewers = [...this.viewers, { friendId: from, name, status: 'waiting' }];
     if (groupWatch.isStreamAllowed(from)) this.admit(from);
     else toasts.show(`${name} demande à voir le flux.`, 'info', undefined, groupWatchPath);
@@ -161,27 +183,55 @@ class WatchStream {
     link?.handleSignal(signal);
   }
 
-  private connectToHost(): void {
+  private connectToHost(laneCount: number): void {
     if (this.linkStatus !== 'waiting') return;
     this.linkStatus = 'connecting';
-    this.hasReportedChunkFailure = false;
-    this.viewerLink = openViewerLink({
-      onSignal: (signal) => groupWatch.sendSignal({ type: 'peer', to: hostPeerId, signal }),
-      onConnected: () => void this.handleConnected(),
-      onClosed: () => this.handleLinkLost(),
-    });
+    const link: ViewerLink = openViewerLink(
+      {
+        onSignal: (signal) => groupWatch.sendSignal({ type: 'peer', to: hostPeerId, signal }),
+        onConnected: () => void this.handleConnected(),
+        onClosed: () => {
+          if (this.viewerLink === link) this.handleLinkLost();
+        },
+      },
+      laneCount,
+    );
+    this.viewerLink = link;
   }
 
   private async handleConnected(): Promise<void> {
+    this.stopRelinking();
     this.linkStatus = 'connected';
     await this.playRemoteFile();
+  }
+
+  // <-- Le lien se redemande tout seul ; pendant ce temps, mpv garde son avance et attend la suite -->
+  private relink(): void {
+    this.relinkAttempt++;
+    this.linkStatus = 'waiting';
+    groupWatch.sendSignal({ type: 'request', to: hostPeerId, signal: null });
+    this.relinkTimer = setTimeout(() => {
+      if (this.linkStatus === 'waiting') this.handleLinkLost();
+    }, relinkDelayMs);
+  }
+
+  private stopRelinking(): void {
+    if (this.relinkTimer) clearTimeout(this.relinkTimer);
+    this.relinkTimer = null;
+    this.relinkAttempt = 0;
   }
 
   // <-- Ni la box de l'hôte ni celle de l'ami ne laissent passer la connexion directe, ou le lien vient de tomber -->
   private handleLinkLost(): void {
     if (this.linkStatus === 'idle') return;
-    const wasConnected = this.linkStatus === 'connected';
+    if (this.relinkTimer) clearTimeout(this.relinkTimer);
     this.viewerLink = null;
+    const wasConnected = this.fileKey !== null;
+    const maxAttempts = wasConnected ? maxRelinkAttempts : maxFirstLinkAttempts;
+    if (groupWatch.remote?.mode === 'stream' && this.relinkAttempt < maxAttempts) {
+      this.relink();
+      return;
+    }
     this.leaveStream();
     toasts.error(
       wasConnected
@@ -200,17 +250,26 @@ class WatchStream {
     if (isPlaying) groupWatch.startFollowing('stream');
   }
 
+  // <-- L'hôte a fermé son lecteur : mpv finit ce qu'il a reçu, et le lien reste prêt pour l'épisode suivant -->
+  private endRemoteFile(): void {
+    if (this.linkStatus === 'idle' || !this.fileKey) return;
+    this.fileKey = null;
+    invoke('stream.closeViewer').catch((error: unknown) => toasts.error(error, 'Impossible de fermer le flux'));
+  }
+
   // <-- Ami : mpv lit des octets, on les demande à l'hôte et on les redonne au programme -->
   private async fetchChunk({ requestId, offset, length }: { requestId: string; offset: number; length: number }): Promise<void> {
     const link = this.viewerLink;
-    const fileKey = groupWatch.remote?.stream?.fileKey;
+    const fileKey = this.fileKey;
     try {
       if (!link || !fileKey) throw new Error('Aucun flux en cours.');
       await deliverStreamChunk(requestId, await link.request(fileKey, offset, length));
+      this.chunkFailureCount = 0;
     } catch (error) {
       await deliverStreamChunk(requestId, new ArrayBuffer(0)).catch(() => undefined);
-      if (!this.hasReportedChunkFailure) toasts.error(error, 'Le flux s’est interrompu');
-      this.hasReportedChunkFailure = true;
+      // <-- Le programme redemande chaque morceau raté : seule une panne qui dure mérite un message -->
+      this.chunkFailureCount++;
+      if (this.chunkFailureCount === reportedFailureCount) toasts.error(error, 'Le flux a du mal à arriver, on insiste');
     }
   }
 
@@ -249,5 +308,10 @@ class WatchStream {
     if (this.linkStatus !== 'idle') this.leaveStream();
   }
 }
+
+const laneCountOf = (signal: unknown): number => {
+  const asked = typeof signal === 'object' && signal !== null && 'laneCount' in signal ? signal.laneCount : 1;
+  return typeof asked === 'number' && Number.isInteger(asked) ? Math.min(maxLaneCount, Math.max(1, asked)) : 1;
+};
 
 export const watchStream = new WatchStream();

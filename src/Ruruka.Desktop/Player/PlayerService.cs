@@ -24,6 +24,10 @@ public sealed class PlayerService(SettingsStore settings, PlaybackPreferenceStor
         ["cache"] = "yes",
         ["cache-on-disk"] = "no",
         ["demuxer-readahead-secs"] = "30",
+        // <-- Sans cette borne, mpv remplit toute sa mémoire pendant une pause et dépasse ce que l'hôte accepte d'envoyer (« streamWindow.ts ») -->
+        ["cache-secs"] = "90",
+        // <-- Une coupure se répare en une à deux minutes : mpv doit patienter au lieu de conclure à la fin de l'épisode -->
+        ["network-timeout"] = "600",
         ["demuxer-max-bytes"] = "256MiB",
         ["force-seekable"] = "yes",
     };
@@ -77,6 +81,12 @@ public sealed class PlayerService(SettingsStore settings, PlaybackPreferenceStor
     public void ReleaseFromHost() => _session?.ReleaseFromHost();
 
     public void ApplyControl(double? positionSeconds, bool? isPaused) => _session?.ApplyControl(positionSeconds, isPaused);
+
+    /// <summary>Writes a short message over the picture; does nothing while no player is open.</summary>
+    public async Task ShowMessageAsync(string text, double seconds)
+    {
+        if (_session is { } open) await open.RunAsync("show-text", text, (int)(seconds * 1000));
+    }
 
     private async Task StartAsync(PlaybackTarget target, IReadOnlyDictionary<string, string> options, string? localFilePath)
     {
