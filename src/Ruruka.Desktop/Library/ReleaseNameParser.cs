@@ -49,11 +49,7 @@ internal static partial class ReleaseNameParser
         var name = Normalize(Path.GetFileNameWithoutExtension(fileName));
         if (ExtraMarker().IsMatch(name)) return null;
 
-        foreach (var pattern in EpisodePatterns)
-        {
-            var match = pattern.Match(name);
-            if (match.Success) return ParseDigits(match.Groups[1].Value);
-        }
+        if (FindMarkedEpisode(name) is { } marked) return marked;
 
         var stripped = BracketGroup().Replace(name, " ");
         stripped = NoiseToken().Replace(stripped, " ");
@@ -62,11 +58,18 @@ internal static partial class ReleaseNameParser
         return lastNumber is null ? null : ParseDigits(lastNumber.Groups[1].Value);
     }
 
+    /// <summary>The number a name presents as an episode ("S02E05", "E05", " - 05 ", "[05]"), or null when it has none.</summary>
+    internal static int? FindMarkedEpisode(string name)
+    {
+        var match = EpisodePatterns.Select(pattern => pattern.Match(name)).FirstOrDefault(match => match.Success);
+        return match is null ? null : ParseDigits(match.Groups[1].Value);
+    }
+
     // Japanese releases often use full-width characters ("Ｓ０２", "第１話"); NFKC turns them into plain ASCII.
-    private static string Normalize(string name) => name.Normalize(NormalizationForm.FormKC);
+    internal static string Normalize(string name) => name.Normalize(NormalizationForm.FormKC);
 
     // \d also matches other scripts' digits (Arabic-Indic, Devanagari…), which int.Parse rejects.
-    private static int ParseDigits(string digits) =>
+    internal static int ParseDigits(string digits) =>
         digits.Aggregate(0, (number, digit) => number * 10 + (int)char.GetNumericValue(digit));
 
     private static string TrimSeparators(string value) => value.Trim(' ', '-', '–', '~', ':', '+');

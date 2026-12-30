@@ -1,6 +1,7 @@
 <script lang="ts">
   import LibraryRootPicker from '../../components/LibraryRootPicker.svelte';
   import type { SettingsPatch } from '../../lib/bridge';
+  import SearchTemplatesCard from './SearchTemplatesCard.svelte';
   import SitesCard from './SitesCard.svelte';
 
   interface Props {
@@ -16,3 +17,5 @@
 </section>
 
 <SitesCard {update} />
+
+<SearchTemplatesCard {update} />

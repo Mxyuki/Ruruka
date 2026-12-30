@@ -3,11 +3,11 @@
   import Icon from '../../components/Icon.svelte';
   import Sticker from '../../components/Sticker.svelte';
   import { formatCountdown, formatProgress } from '../../lib/format';
-  import { episodeSearchUrl } from '../../lib/searchSite';
   import { siteName } from '../../lib/siteAddress';
   import { mediaPath } from '../../lib/routes';
   import { playback } from '../../state/playback.svelte';
   import { session } from '../../state/session.svelte';
+  import { siteSearch } from '../../state/siteSearch.svelte';
 
   interface Props {
     entry: ListEntry;
@@ -37,15 +37,14 @@
         {:else if isWaitingForAiring && airing}
           <span class="sticker">Ép. {airing.episode} dans {formatCountdown(airing.airingAt)}</span>
         {:else if session.searchSite}
-          <a
+          <button
             class="btn btn-secondary"
-            href={episodeSearchUrl(session.searchSite, media.title.romaji ?? media.title.userPreferred, nextEpisode)}
-            target="_blank"
-            rel="noopener noreferrer"
+            type="button"
             title="Chercher l'épisode {nextEpisode} sur {siteName(session.searchSite)}"
+            onclick={() => siteSearch.open(media, nextEpisode)}
           >
             <Icon name="search" size={14} /> Chercher l'ép. {nextEpisode}
-          </a>
+          </button>
         {/if}
         <span class="progress">{formatProgress(entry.progress, media.episodes, media)} vus</span>
       </div>

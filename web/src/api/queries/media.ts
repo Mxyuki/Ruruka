@@ -1,6 +1,6 @@
 import { gql, gqlBackground } from '../client';
 import { cached, invalidate, minuteMs } from '../cache';
-import type { AiringEpisode, FuzzyDate, MediaListStatus, MediaSummary, MediaType, NamedNode, PageInfo } from '../types';
+import type { AiringEpisode, FuzzyDate, MediaFormat, MediaListStatus, MediaSummary, MediaTitle, MediaType, NamedNode, PageInfo } from '../types';
 import { mediaSummaryFields } from './fragments';
 
 export interface Ranking {
@@ -197,6 +197,58 @@ export function fetchInheritedBanner(media: MediaDetails): Promise<string | null
       prequel = prequelIn(Media.relations.edges, media.type);
     }
     return null;
+  });
+}
+
+/** Another anime of the same franchise. */
+export interface FranchiseEntry {
+  id: number;
+  format: MediaFormat | null;
+  episodes: number | null;
+  title: Pick<MediaTitle, 'romaji' | 'english'>;
+  /** An earlier season (or film) of the anime asked for, at any distance the query sees. */
+  isPrequel: boolean;
+}
+
+interface FranchiseNode extends Omit<FranchiseEntry, 'isPrequel'> {
+  type: MediaType;
+}
+
+interface FranchiseEdge<T> {
+  relationType: string;
+  node: T;
+}
+
+const franchiseNodeFields = 'id type format episodes title { romaji english }';
+const franchiseQuery = `
+  query ($id: Int) {
+    Media(id: $id) {
+      relations {
+        edges {
+          relationType(version: 2)
+          node { ${franchiseNodeFields} relations { edges { relationType(version: 2) node { ${franchiseNodeFields} } } } }
+        }
+      }
+    }
+  }
+`;
+
+/** The other anime of a franchise, in one request: two steps away, the source manga lists every adaptation. */
+export function fetchFranchise(id: number): Promise<FranchiseEntry[]> {
+  return cached(`franchise:${id}`, 60 * minuteMs, async () => {
+    type NearNode = FranchiseNode & { relations: { edges: FranchiseEdge<FranchiseNode>[] } };
+    const { Media } = await gql<{ Media: { relations: { edges: FranchiseEdge<NearNode>[] } } }>(franchiseQuery, { id });
+    const entries = new Map<number, FranchiseEntry>();
+    const add = ({ type, id: entryId, format, episodes, title }: FranchiseNode, isPrequel: boolean) => {
+      if (type !== 'ANIME' || format === 'MUSIC' || entryId === id) return;
+      entries.set(entryId, { id: entryId, format, episodes, title, isPrequel: isPrequel || Boolean(entries.get(entryId)?.isPrequel) });
+    };
+    for (const { relationType, node } of Media.relations.edges) {
+      const isPrequel = relationType === 'PREQUEL';
+      add(node, isPrequel);
+      for (const further of node.relations.edges) add(further.node, isPrequel && further.relationType === 'PREQUEL');
+    }
+    return [...entries.values()];
   });
 }
 

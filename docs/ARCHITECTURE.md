@@ -83,6 +83,7 @@ src/Ruruka.Desktop/          C# host
   Windowing/                 Windows 11 title-bar theming (DWM), tray icon, Ruruka icon on the player window (WindowIcon), the player window's place (WindowGeometry), startup with Windows (StartupRegistration), ruruka:// links (RurukaLink)
   Updates/                   GitHub release check + installer download (UpdateService)
   Manga/                     read-only gateway to the manga site API chosen in Settings (MangaSiteClient): allow-listed paths, ≤ 4 requests/s
+  Search/                    results of the search site chosen in Settings: pages (SearchSiteClient, ReleasePageReader), what a release name says (ReleaseDetailsReader), magnet links to the torrent program (TorrentClient, QBittorrent)
 
 tests/Ruruka.Desktop.Tests/  xUnit: filename parsing, watch tracking
 Directory.Build.targets      drops the WPF assembly the WebView2 package always references
@@ -91,10 +92,10 @@ site/                        static page behind the Discord button and shared li
 web/src/
   main.ts, App.svelte        bootstrap, shell layout, router outlet
   styles/                    tokens.css (theme), base.css (reset + primitives)
-  lib/                       helpers with no app state: bridge, router, routes, reorder, dateFields, format, html, markdown, aboutTemplate, spoilers, searchSite, titleMatch, watchCode, filterPicks
-  api/                       client.ts (fetch, throttle, errors), cache.ts, types.ts, anisongdb.ts (anime songs, not AniList), mangaSite.ts, watchRelay.ts (group watch relay)
+  lib/                       helpers with no app state: bridge, router, routes, reorder, dateFields, format, html, markdown, aboutTemplate, spoilers, searchSite, folderName, titleMatch, watchCode, filterPicks
+  api/                       client.ts (fetch, throttle, errors), cache.ts, types.ts, anisongdb.ts (anime songs, not AniList), mangaSite.ts, searchSite.ts (every page of a search), watchRelay.ts (group watch relay)
     queries/                 GraphQL documents + typed fetchers, one file per domain
-  state/                     .svelte.ts stores: session (viewer + settings), mediaList, library, playback, liveAbout, groupWatch (live sessions), sharedWatches (group watch tracking), updates, ffmpeg, toasts
+  state/                     .svelte.ts stores: session (viewer + settings), mediaList, library, playback, liveAbout, groupWatch (live sessions), sharedWatches (group watch tracking), siteSearch (search buttons and templates), updates, ffmpeg, toasts
   components/                UI used by 2+ features (MediaCard, Modal, ScoreBadge…); tabs/ holds the tab bar and the tab panes
   pages/<feature>/           a route's page and its private sections
 ```
@@ -152,6 +153,8 @@ Methods are typed in `web/src/lib/bridge.ts` (`BridgeApi`) and registered in
 | `shell.saveImage` | Save dialog for a PNG drawn by the UI (share cards). The host checks the PNG signature and a 20 MB cap. A `download` link would be a navigation, which the window sends to the browser |
 | `update.check` | Latest GitHub release if newer than this build and it ships a `Ruruka-Setup-*.exe`, else null |
 | `manga.get` | Read-only call to the manga site API (`/manga…`, `/manga/{id}/feed`, `/at-home/server/{id}`). That API sends no CORS headers, so the host fetches it |
+| `search.getPage` | `{ url, titles }`: one results page of the search site from Settings, each release with what its name says (see Searches). Other sites are refused; `titles` keep the anime's own numbers from being read as episodes |
+| `search.openMagnets` | `{ magnets, folderName }`: hands magnet links to the torrent program of this PC. True when they are saved in that folder of the library, which only qBittorrent allows (null: the program chooses) |
 | `update.install` | Download that installer, quit, then run it silently once the instance mutex is released |
 
 | Event | Payload |
@@ -328,7 +331,7 @@ and `orderSections` appends any section added later.
 
 **New downloads.** Opening a media page runs `library.refresh()`, so episodes downloaded since
 the last scan show up. Clicking an episode that isn't on disk first runs `library.rescan()`
-(disk only, no matching) and plays the file if it has appeared; otherwise it opens the search site from Settings (or just says the file is missing when none is set).
+(disk only, no matching) and plays the file if it has appeared; otherwise it opens the releases page for that episode (or just says the file is missing when no search site is set).
 
 **Theme.** `AppSettings.Theme` is `light` (default), `dark`, `system` or `schedule`. `MainForm.ApplyTheme`
 resolves it (`Windowing/AppTheme.cs`; `system` reads the Windows app mode and re-applies on
@@ -341,7 +344,42 @@ are typed by the user in Settings → Sites (`SearchSiteUrl`, `MangaSiteUrl`, `S
 by default. While one is empty, `session.searchSite` / `mangaSite` / `songFileHost` is null and the
 feature behind it stays hidden. `lib/siteAddress.ts` (and `Settings/SiteAddress.cs` on the host) adds
 `https://` when missing; the host only checks length and spaces, so a wrong address is saved and simply
-finds nothing. Search links are `<site>/?f=0&c=<category>&q=<query>` (`lib/searchSite.ts`).
+finds nothing.
+
+**Searches.** Search links are `<site>/?f=0&c=<category>&s=seeders&o=desc&q=<query>` (`lib/searchSite.ts`), built from two
+templates the user edits in Settings → Bibliothèque: `AnimeSearchTemplate` and `EpisodeSearchTemplate` (empty keeps
+`defaultSearchTemplates`, so an update can improve them). A template holds one search per line (French subtitles, multi-subs,
+English releases), with tags (`<AnyName>`, `<AnyEpisode>`…) and the site's own address options at the end of a line
+(`&c=1_3&f=1`). For an anime, `state/siteSearch.svelte.ts` opens `/releases/:id` (`?episode=5` for one episode) in its own tab;
+a manga's search still opens the site in the browser.
+Things learned from the usual site: a word also matches longer ones (« 10 » finds « 1080p »), so `<AnyEpisode>` quotes the number;
+quotes break inside parentheses; Japanese characters are ignored, so `<AnyName>` leaves the native title out; French releases
+sit in category `1_3`, hence the default `1_0`; a search shows 75 results a page and stops at 1000; its RSS feed has a single page,
+hence the HTML. `SearchFilterGuide.svelte` explains the filters of one site only, recognised by a hash of its domain
+(`hasExplainedFilters`) because the app never names a site.
+
+**Releases page.** `pages/releases/` runs every search of the template in turn and shows what it has after each page
+(`releaseSearch.svelte.ts`, `api/searchSite.ts`, results kept 10 minutes). The host fetches the pages (the site has no CORS), one at
+a time with a 250 ms gap, and reads them: `ReleasePageReader` for the rows, `ReleaseDetailsReader` for what a name says (team,
+quality, language, episodes, batch or not). The UI then decides, with pure functions:
+- `releaseTopic.ts`: is the release about this anime? Seasons, release date, titles of the rest of the franchise (`fetchFranchise`,
+  one AniList request) and a plausible size sort out other seasons, films and recaps. The rest stays readable under « Autres saisons
+  et doutes », because a name can mislead. Teams that never reset their numbering (« - 25 » for season 2) are shifted by the length
+  of the earlier seasons.
+- `releasePacks.ts`: single episodes of the same team, quality, encoding and language become one pack, with one release per episode
+  (corrected version, then most seeders). Batches are sorted complete first, then resolution, source, codec, seeders; packs by
+  number of episodes that still have a seeder, then the same. Files without seeders go last, dubs without the original voices after subtitled ones.
+
+The header's link opens the template line that aims at the language on screen (`searchUrlFor`: by its words or its category, else
+the last line that aims at none).
+
+Ruruka downloads nothing: `search.openMagnets` hands the links to the program Windows opens magnets with, one window per link (50 at
+most), and the copy button covers PCs where none is registered. A magnet can't carry a folder, but qBittorrent's command line can
+(`Search/QBittorrent.cs`: `--save-path`, plus `--skip-dialog=true` for several links), and a second process passes its arguments on to
+the open window. So with qBittorrent and a library folder, single episodes go into the anime's folder
+(`pages/releases/releaseDownload.ts`): the linked one whose files count the same way, else a new one named after the anime, linked
+ahead with the right episode offset (`library.folderForDownloads`, `linkAhead`). Episodes under « Autres saisons et doutes » go to a
+folder named after the release, left for the library to match. Batches keep the program's own window: they bring their folder.
 
 **Group watch.** `/group-watch` (sidebar « Séance »). The host opens a session and gets a code
 (`lib/watchCode.ts`, 10 unambiguous characters, ~50 bits). `state/groupWatch.svelte.ts` follows the host's
@@ -562,7 +600,9 @@ full rows as fit around 12 (12 on 4 columns, 15 on 5), and balance the rows when
 | Change automatic interface sizes | `Windowing/InterfaceScale.cs` + `InterfaceScaleTests.cs` |
 | Add a setting | `AppSettings.cs` (+ `PublicSettings`) → `Settings` type in `lib/bridge.ts` → `pages/settings/` |
 | Support another AniList markdown shortcut (like `img220(…)`) | `lib/markdown.ts` (`expandAniListSyntax`) → an entry in `pages/profile/aboutSyntax.ts` for the editor guide |
-| Change how search links are built | `lib/searchSite.ts` (the site itself is `AppSettings.SearchSiteUrl`) → `components/SearchSiteButton.svelte` |
+| Change how search links are built, or add a search tag | `lib/searchSite.ts` (`defaultSearchTemplates`, `searchTags`; the site itself is `AppSettings.SearchSiteUrl`) → `state/siteSearch.svelte.ts` |
+| Read a release name better (team, quality, language, episodes) | `Search/ReleaseDetailsReader.cs` + the real name in `ReleaseDetailsReaderTests.cs` |
+| Change which releases count as this anime, or how they are grouped and sorted | `pages/releases/releaseTopic.ts`, `pages/releases/releasePacks.ts` |
 
 ## Feature map
 
@@ -577,6 +617,7 @@ full rows as fit around 12 (12 on 4 columns, 15 on 5), and balance the rows when
 | Browse / search with filters, several genres / tags (required or excluded), minimum % per tag, list status labels and filter | ✅ |
 | Character, staff (every voiced character once, first appearance), studio pages | ✅ |
 | People search (characters, seiyuu, staff) | ✅ |
+| Releases page: every result of the search site by subtitle language, batches first, single episodes regrouped into packs, magnet links | ✅ |
 | Notifications with search buttons, naming and linking what was liked or answered | ✅ |
 | Profile overview, favourites, rich "about" (images, centered blocks, click-to-reveal spoilers, YouTube players), recent activity | ✅ |
 | About editor (`/about/edit`): markdown/HTML draft, live preview, tag guide with insert buttons | ✅ |

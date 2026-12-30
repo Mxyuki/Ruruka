@@ -54,6 +54,8 @@ public sealed class SettingsStore
         ThemeLightFromMinute = patch.ThemeLightFromMinute ?? settings.ThemeLightFromMinute,
         ThemeDarkFromMinute = patch.ThemeDarkFromMinute ?? settings.ThemeDarkFromMinute,
         SearchSiteUrl = patch.SearchSiteUrl ?? settings.SearchSiteUrl,
+        AnimeSearchTemplate = patch.AnimeSearchTemplate ?? settings.AnimeSearchTemplate,
+        EpisodeSearchTemplate = patch.EpisodeSearchTemplate ?? settings.EpisodeSearchTemplate,
         MangaSiteUrl = patch.MangaSiteUrl ?? settings.MangaSiteUrl,
         SongFileHostUrl = patch.SongFileHostUrl ?? settings.SongFileHostUrl,
         ClipEngine = patch.ClipEngine ?? settings.ClipEngine,

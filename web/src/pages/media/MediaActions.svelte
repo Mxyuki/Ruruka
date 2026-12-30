@@ -10,7 +10,6 @@
   import Sticker from '../../components/Sticker.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import { airedEpisodeCount, formatListStatus, unitLabel, statusColor } from '../../lib/format';
-  import { mediaSearchUrl } from '../../lib/searchSite';
   import { siteName } from '../../lib/siteAddress';
   import { mediaList, totalUnits } from '../../state/mediaList.svelte';
   import { session } from '../../state/session.svelte';
@@ -108,7 +107,7 @@
         <span>Chapitres</span>
       </button>
     {:else}
-      <SearchSiteButton searchUrl={(site) => mediaSearchUrl(site, media.title, media.type)} label="Rechercher" />
+      <SearchSiteButton {media} label="Rechercher" />
     {/if}
     <a class="btn btn-ghost btn-icon" href="https://anilist.co/{media.type.toLowerCase()}/{media.id}" target="_blank" rel="noopener noreferrer" title="Ouvrir sur AniList">
       <Icon name="external" size={16} />

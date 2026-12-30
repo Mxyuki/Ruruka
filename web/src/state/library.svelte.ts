@@ -2,6 +2,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { fetchMediaSummaries, searchMediaByTitle } from '../api/queries/media';
 import type { MediaSummary } from '../api/types';
 import { invoke, on, type EpisodeFile, type FolderLink, type LibraryFolder } from '../lib/bridge';
+import { folderNameFrom } from '../lib/folderName';
 import { rankMatches, type MatchCandidate, type ScoredMatch } from '../lib/titleMatch';
 import { mediaList } from './mediaList.svelte';
 import { session } from './session.svelte';
@@ -117,6 +118,31 @@ class LibraryStore {
       }
     }
     return episodes;
+  }
+
+  /** Where new episodes of a media go: its own folder when the files count the same way, else a new one named after it. */
+  async folderForDownloads(media: MediaSummary, episodeOffset: number): Promise<string> {
+    await this.rescan();
+    const ownFolder = this.foldersFor(media.id).find((folder) => this.links[folder.name]?.episodeOffset === episodeOffset);
+    if (ownFolder) return ownFolder.name;
+    const title = folderNameFrom(media.title.userPreferred) || `Anime ${media.id}`;
+    let name = title;
+    for (let copy = 2; !this.isFreeFor(name, media.id, episodeOffset); copy++) name = `${title} (${copy})`;
+    return name;
+  }
+
+  /** Links a folder whose first episode hasn't arrived yet, so they are recognised as soon as they land. */
+  async linkAhead(folderName: string, media: MediaSummary, episodeOffset: number): Promise<void> {
+    if (this.links[folderName]?.mediaId === media.id) return;
+    this.mediaById.set(media.id, media);
+    await this.saveLink(folderName, { mediaId: media.id, kind: 'manual', episodeOffset });
+  }
+
+  // <-- Le dossier d'un autre anime, ou aux épisodes numérotés autrement, mélangerait les épisodes -->
+  private isFreeFor(folderName: string, mediaId: number, episodeOffset: number): boolean {
+    const [, link] = Object.entries(this.links).find(([name]) => name.toLowerCase() === folderName.toLowerCase()) ?? [];
+    if (!link || link.kind === 'unmatched') return true;
+    return link.mediaId === mediaId && link.episodeOffset === episodeOffset;
   }
 
   async link(folder: LibraryFolder, media: MediaSummary): Promise<void> {

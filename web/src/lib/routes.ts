@@ -29,11 +29,14 @@ export const routes: RouteDefinition[] = [
   { pattern: '/about/edit', load: page(() => import('../pages/profile/AboutEditorPage.svelte')), title: () => 'Ma bio' },
   { pattern: '/shared-watches', load: page(() => import('../pages/sharedWatches/SharedWatchesPage.svelte')), title: () => 'Group watch' },
   { pattern: '/group-watch', load: page(() => import('../pages/groupWatch/GroupWatchPage.svelte')), title: () => 'Séance' },
+  { pattern: '/releases/:id', load: page(() => import('../pages/releases/ReleasesPage.svelte')), title: () => 'Recherche' },
   { pattern: '/library', load: page(() => import('../pages/library/LibraryPage.svelte')), title: () => 'Bibliothèque' },
   { pattern: '/settings', load: page(() => import('../pages/settings/SettingsPage.svelte')), title: () => 'Réglages' },
 ];
 
 export const mediaPath = (id: number) => `/media/${id}`;
+/** The results of the search site for an anime, or for one of its episodes. */
+export const releasesPath = (mediaId: number, episode?: number) => `/releases/${mediaId}${episode === undefined ? '' : `?episode=${episode}`}`;
 export const characterPath = (id: number) => `/character/${id}`;
 export const staffPath = (id: number) => `/staff/${id}`;
 export const studioPath = (id: number) => `/studio/${id}`;

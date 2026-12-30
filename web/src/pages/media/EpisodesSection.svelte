@@ -4,12 +4,12 @@
   import Icon from '../../components/Icon.svelte';
   import Section from '../../components/Section.svelte';
   import { invoke } from '../../lib/bridge';
-  import { episodeSearchUrl } from '../../lib/searchSite';
   import { siteName } from '../../lib/siteAddress';
   import { library } from '../../state/library.svelte';
   import { mediaList } from '../../state/mediaList.svelte';
   import { playback } from '../../state/playback.svelte';
   import { session } from '../../state/session.svelte';
+  import { siteSearch } from '../../state/siteSearch.svelte';
   import { toasts } from '../../state/toasts.svelte';
 
   interface Props {
@@ -36,8 +36,6 @@
     return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => first + index);
   });
 
-  const searchTitle = $derived(media.title.romaji ?? media.title.userPreferred);
-
   // <-- Un épisode a pu être téléchargé depuis le dernier passage : on relit les dossiers à chaque ouverture -->
   $effect(() => {
     void media.id;
@@ -59,11 +57,7 @@
       toasts.show(`L’épisode ${episode} n’est pas encore dans ton dossier.`, 'info');
       return;
     }
-    try {
-      await invoke('shell.openUrl', { url: episodeSearchUrl(session.searchSite, searchTitle, episode) });
-    } catch (error) {
-      toasts.error(error, 'Impossible d’ouvrir le site de recherche');
-    }
+    await siteSearch.open(media, episode);
   }
 
   async function openFolder(path: string) {

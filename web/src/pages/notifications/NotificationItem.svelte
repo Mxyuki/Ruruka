@@ -3,7 +3,6 @@
   import Icon from '../../components/Icon.svelte';
   import SearchSiteButton from '../../components/SearchSiteButton.svelte';
   import { formatRelativeTime } from '../../lib/format';
-  import { episodeSearchUrl } from '../../lib/searchSite';
   import { mediaPath, userPath } from '../../lib/routes';
   import { library } from '../../state/library.svelte';
   import { playback } from '../../state/playback.svelte';
@@ -49,7 +48,7 @@
           <Icon name="play" size={12} filled /> Regarder
         </button>
       {:else}
-        <SearchSiteButton searchUrl={(site) => episodeSearchUrl(site, media.title.romaji ?? media.title.userPreferred, episode)} />
+        <SearchSiteButton {media} {episode} />
       {/if}
     </span>
   {:else if notification.kind === 'media'}

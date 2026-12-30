@@ -126,6 +126,12 @@ public sealed record AppSettings
     /// <summary>Base URL of the torrent search site behind the search buttons ("monsite.org"); empty hides them.</summary>
     public string SearchSiteUrl { get; init; } = "";
 
+    /// <summary>What the search button of an anime looks for, one search per line in the order to try them; empty keeps the UI's default.</summary>
+    public string AnimeSearchTemplate { get; init; } = "";
+
+    /// <summary>Same as <see cref="AnimeSearchTemplate"/> for a single episode.</summary>
+    public string EpisodeSearchTemplate { get; init; } = "";
+
     /// <summary>Manga site whose API lists and serves chapters; empty hides chapter reading.</summary>
     public string MangaSiteUrl { get; init; } = "";
 
@@ -187,7 +193,9 @@ public sealed record AppSettings
         PlayerVolumePercent,
         LoadedTabCount,
         GroupWatchListName,
-        AreSessionPartnersRemembered);
+        AreSessionPartnersRemembered,
+        AnimeSearchTemplate,
+        EpisodeSearchTemplate);
 }
 
 /// <summary>The settings the UI may see: the token is reduced to whether one exists.</summary>
@@ -237,7 +245,9 @@ public sealed record PublicSettings(
     int PlayerVolumePercent,
     int LoadedTabCount,
     string GroupWatchListName,
-    bool AreSessionPartnersRemembered);
+    bool AreSessionPartnersRemembered,
+    string AnimeSearchTemplate,
+    string EpisodeSearchTemplate);
 
 /// <summary>A partial update from the UI; null fields are left unchanged.</summary>
 public sealed record SettingsPatch
@@ -285,6 +295,12 @@ public sealed record SettingsPatch
 
     /// <summary>An empty string hides the search buttons.</summary>
     public string? SearchSiteUrl { get; init; }
+
+    /// <summary>An empty string restores the default searches.</summary>
+    public string? AnimeSearchTemplate { get; init; }
+
+    /// <summary>An empty string restores the default searches.</summary>
+    public string? EpisodeSearchTemplate { get; init; }
 
     /// <summary>An empty string hides chapter reading.</summary>
     public string? MangaSiteUrl { get; init; }

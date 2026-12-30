@@ -105,13 +105,20 @@ class Router {
    * Opens `path` in a new tab at the end of the bar, behind the current one. It loads only once shown, so opening
    * many at once doesn't spend AniList's rate limit; `label` names it meanwhile (taken from the clicked link).
    */
-  openTab(path: string, label?: TabLabel): void {
+  openTab(path: string, label?: TabLabel): Tab {
     const tab = new Tab(path);
     if (label) {
       tab.current.title = label.title;
       tab.current.imageUrl = label.imageUrl ?? null;
     }
     this.tabs.push(tab);
+    return tab;
+  }
+
+  /** Shows `path` in front: in the tab already on it, else in a new one. */
+  showTab(path: string, label: TabLabel): void {
+    const tab = this.tabs.find((candidate) => candidate.current.path === path) ?? this.openTab(path, label);
+    this.activate(tab.id);
   }
 
   activate(tabId: number): void {

@@ -73,6 +73,12 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
 - **Boutons de recherche** sur chaque anime, chaque épisode manquant, chaque notification de
   sortie. Indique ton site de recherche dans **Réglages → Sites** ; sans site, les boutons
   restent cachés.
+- **Tous les résultats dans Ruruka.** La recherche d'un anime ouvre un onglet qui lit toutes les pages du
+  site et les range par langue : VOSTFR, multi-sous-titres, anglais. Les batchs passent d'abord, la meilleure
+  qualité en haut, puis les épisodes sortis un par un, rassemblés en packs par équipe et par qualité, avec
+  leur taille, leur date et leurs seeders. Tu envoies un fichier ou un pack entier à ton logiciel torrent ;
+  avec qBittorrent, les épisodes d'un pack se rangent dans le dossier de l'anime, déjà relié à AniList.
+  Tu peux écrire tes propres recherches, avec des balises comme `<ENName>`, dans **Réglages → Bibliothèque**.
 - **L'épisode tout juste sorti à la une.** Un nouvel épisode annoncé par AniList dans les 12
   dernières heures prend la place de l'affaire du jour.
 - **Un calendrier de tes sorties.** Le mois en cours et les suivants, avec les épisodes de ce que tu

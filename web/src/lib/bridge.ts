@@ -68,6 +68,10 @@ export interface Settings {
   themeDarkFromMinute: number;
   /** Search site typed by the user ("monsite.org"); empty hides every search button. */
   searchSiteUrl: string;
+  /** What the search button of an anime looks for, one search per line in the order to try them; empty keeps the default. */
+  animeSearchTemplate: string;
+  /** Same as `animeSearchTemplate` for a single episode. */
+  episodeSearchTemplate: string;
   /** Manga site whose API lists and serves chapters; empty hides chapter reading. */
   mangaSiteUrl: string;
   /** Server hosting the anime song files named by AnisongDB; empty hides the players. */
@@ -287,6 +291,55 @@ export interface UpdateInfo {
 }
 
 /** Every host method: `[params, result]`. Registered in src/Ruruka.Desktop/Bridge/Modules. */
+/** "batch" holds several episodes or the whole thing; "extra" is a film, an OVA, a creditless opening… */
+export type ReleaseKind = 'episode' | 'batch' | 'extra';
+export type ReleaseLanguage = 'french' | 'multi' | 'english' | 'other';
+export type ReleaseSource = 'remux' | 'bd' | 'web' | 'dvd' | 'tv';
+export type ReleaseCodec = 'av1' | 'hevc' | 'avc';
+
+/** What the name of a release says about its content. */
+export interface ReleaseDetails {
+  kind: ReleaseKind;
+  language: ReleaseLanguage;
+  /** The name mentions French, even among other languages. */
+  isFrenchListed: boolean;
+  team: string | null;
+  resolution: number | null;
+  source: ReleaseSource | null;
+  codec: ReleaseCodec | null;
+  /** Every season named; empty when none is. */
+  seasons: number[];
+  /** Null for a batch that doesn't say which episodes it holds. */
+  firstEpisode: number | null;
+  lastEpisode: number | null;
+  /** Names a volume or a part of the season. */
+  isPart: boolean;
+  /** Dubbed, without a mention of the original voices. */
+  isDubOnly: boolean;
+  /** 2 for a corrected release, else 1. */
+  version: number;
+}
+
+/** One line of the search site's results. */
+export interface Release {
+  pageUrl: string;
+  name: string;
+  magnet: string;
+  sizeBytes: number;
+  /** Unix seconds. */
+  publishedAt: number;
+  seeders: number;
+  leechers: number;
+  details: ReleaseDetails;
+}
+
+export interface ReleasePage {
+  releases: Release[];
+  /** Results of the search over all its pages. */
+  resultCount: number;
+  hasMore: boolean;
+}
+
 interface BridgeApi {
   'settings.get': [void, Settings];
   'settings.update': [SettingsPatch, Settings];
@@ -369,6 +422,10 @@ interface BridgeApi {
   'update.install': [void, boolean];
   /** Read-only call to the manga site API (`/manga…`, `/at-home/server/…`), proxied because that API has no CORS. */
   'manga.get': [{ path: string }, unknown];
+  /** One results page of the search site; `titles` are the anime's, so their numbers aren't read as episodes. */
+  'search.getPage': [{ url: string; titles: string[] }, ReleasePage];
+  /** Hands magnet links to the torrent program of this PC. True when they are saved in that folder of the library. */
+  'search.openMagnets': [{ magnets: string[]; folderName: string | null }, boolean];
 }
 
 export interface BridgeEvents {

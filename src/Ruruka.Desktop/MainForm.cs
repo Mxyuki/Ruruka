@@ -9,6 +9,7 @@ using Ruruka.Desktop.Discord;
 using Ruruka.Desktop.Library;
 using Ruruka.Desktop.Manga;
 using Ruruka.Desktop.Player;
+using Ruruka.Desktop.Search;
 using Ruruka.Desktop.Settings;
 using Ruruka.Desktop.Streaming;
 using Ruruka.Desktop.Updates;
@@ -365,6 +366,7 @@ internal sealed class MainForm : Form
             new WindowModule(this, () => _uiFinishedSignal.TrySetResult(), TakeLink, Exit),
             new UpdateModule(new UpdateService(), QuitForUpdate),
             new MangaModule(new MangaSiteClient(_settings)),
+            new SearchModule(new SearchSiteClient(_settings), new TorrentClient(_settings)),
         ];
         foreach (var module in modules) module.Register(router);
         return router;

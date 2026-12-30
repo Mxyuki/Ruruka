@@ -2,12 +2,12 @@
   import type { ListEntry } from '../../api/types';
   import Icon from '../../components/Icon.svelte';
   import { airedEpisodeCount, formatCountdown } from '../../lib/format';
-  import { episodeSearchUrl } from '../../lib/searchSite';
   import { siteName } from '../../lib/siteAddress';
   import { mediaPath } from '../../lib/routes';
   import { mediaList } from '../../state/mediaList.svelte';
   import { playback } from '../../state/playback.svelte';
   import { session } from '../../state/session.svelte';
+  import { siteSearch } from '../../state/siteSearch.svelte';
   import { toasts } from '../../state/toasts.svelte';
 
   interface Props {
@@ -58,15 +58,14 @@
     {:else if isWaitingForAiring && airing}
       <span class="note">ép. {airing.episode} dans {formatCountdown(airing.airingAt)}</span>
     {:else if session.searchSite}
-      <a
+      <button
         class="btn btn-secondary btn-sm"
-        href={episodeSearchUrl(session.searchSite, media.title.romaji ?? media.title.userPreferred, nextEpisode)}
-        target="_blank"
-        rel="noopener noreferrer"
+        type="button"
         title="Chercher l'épisode {nextEpisode} sur {siteName(session.searchSite)}"
+        onclick={() => siteSearch.open(media, nextEpisode)}
       >
         Chercher
-      </a>
+      </button>
     {/if}
   </div>
 

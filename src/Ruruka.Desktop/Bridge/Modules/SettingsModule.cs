@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Ruruka.Desktop.Capture;
+using Ruruka.Desktop.Search;
 using Ruruka.Desktop.Settings;
 using Ruruka.Desktop.Windowing;
 
@@ -10,6 +11,7 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
 {
     private const int MaxSectionCount = 20;
     private const int MaxSiteLength = 200;
+    private const int MaxSearchTemplateLength = 1000;
 
     // mpv rarely reports the very last frame, so 100 % would never be reached.
     private const int MaxWatchPercent = 95;
@@ -141,6 +143,16 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
         {
             throw new BridgeException("Adresse de site invalide.");
         }
+        ValidateSearchTemplate(patch.AnimeSearchTemplate);
+        ValidateSearchTemplate(patch.EpisodeSearchTemplate);
+    }
+
+    private static void ValidateSearchTemplate(string? template)
+    {
+        if (template is null) return;
+        if (template.Length > MaxSearchTemplateLength) throw new BridgeException($"Tes recherches tiennent en {MaxSearchTemplateLength} caractères au plus.");
+        var searchCount = template.Split('\n').Count(line => !string.IsNullOrWhiteSpace(line));
+        if (searchCount > SearchSiteClient.MaxSearches) throw new BridgeException($"Garde {SearchSiteClient.MaxSearches} recherches au plus, une par ligne.");
     }
 
     private static void ValidateClipPresets(IReadOnlyList<ClipPreset>? presets)

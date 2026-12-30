@@ -56,6 +56,15 @@ export const pluralize = (count: number, word: string) => `${count.toLocaleStrin
 const compactFormatter = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
 export const formatCompact = (value: number) => compactFormatter.format(value);
 
+const sizeUnits = ['o', 'Ko', 'Mo', 'Go', 'To'];
+
+/** "1,4 Go", counted like Windows (1 Go = 1024 Mo). */
+export function formatFileSize(bytes: number): string {
+  const power = bytes > 0 ? Math.min(Math.floor(Math.log2(bytes) / 10), sizeUnits.length - 1) : 0;
+  const amount = bytes / 1024 ** power;
+  return `${amount.toLocaleString('fr-FR', { maximumFractionDigits: amount < 100 ? 1 : 0 })} ${sizeUnits[power]}`;
+}
+
 /** Time left until `airingAt` (Unix seconds), read from the clock at each call. */
 export function formatCountdown(airingAt: number): string {
   const seconds = Math.max(0, airingAt - Math.floor(Date.now() / 1000));
