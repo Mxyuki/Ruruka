@@ -51,11 +51,11 @@ class Session {
     await this.loadViewer();
   }
 
+  // <-- Recharger la page vide toute la mémoire : la liste de l'ancien compte ne doit jamais être écrite sur le suivant -->
+  /** Forgets the account and restarts the interface. */
   async logout(): Promise<void> {
     await invoke('auth.logout');
-    setAccessToken(null);
-    this.viewer = null;
-    await this.reloadSettings();
+    location.reload();
   }
 
   async updateSettings(patch: SettingsPatch): Promise<void> {

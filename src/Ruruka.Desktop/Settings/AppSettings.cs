@@ -150,6 +150,9 @@ public sealed record AppSettings
     /// <summary>Saving an anime or manga files it in the custom lists of <see cref="ListRules"/> (off by default).</summary>
     public bool AreListRulesApplied { get; init; }
 
+    /// <summary>The AniList account <see cref="AreListRulesApplied"/> was turned on for; the rules file nothing on another one.</summary>
+    public int? ListRulesViewerId { get; init; }
+
     /// <summary>AniList's status lists for a filed entry: "keep" (left alone), "hide" (custom lists replace them) or "show".</summary>
     public string StatusListDisplay { get; init; } = "keep";
 
@@ -206,6 +209,7 @@ public sealed record AppSettings
         AnimeSearchTemplate,
         EpisodeSearchTemplate,
         AreListRulesApplied,
+        ListRulesViewerId,
         StatusListDisplay,
         ListRules);
 }
@@ -261,6 +265,7 @@ public sealed record PublicSettings(
     string AnimeSearchTemplate,
     string EpisodeSearchTemplate,
     bool AreListRulesApplied,
+    int? ListRulesViewerId,
     string StatusListDisplay,
     IReadOnlyList<ListRule> ListRules);
 
@@ -342,6 +347,7 @@ public sealed record SettingsPatch
     public bool? AreSessionPartnersRemembered { get; init; }
 
     public bool? AreListRulesApplied { get; init; }
+    public int? ListRulesViewerId { get; init; }
     public string? StatusListDisplay { get; init; }
 
     /// <summary>Every rule, replacing the previous ones.</summary>

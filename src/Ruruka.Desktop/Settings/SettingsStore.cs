@@ -69,6 +69,7 @@ public sealed class SettingsStore
         GroupWatchListName = patch.GroupWatchListName ?? settings.GroupWatchListName,
         AreSessionPartnersRemembered = patch.AreSessionPartnersRemembered ?? settings.AreSessionPartnersRemembered,
         AreListRulesApplied = patch.AreListRulesApplied ?? settings.AreListRulesApplied,
+        ListRulesViewerId = patch.ListRulesViewerId ?? settings.ListRulesViewerId,
         StatusListDisplay = patch.StatusListDisplay ?? settings.StatusListDisplay,
         ListRules = patch.ListRules ?? settings.ListRules,
         ClipPresets = patch.ClipPresets?.Select(preset => preset with { IsBuiltIn = false }).ToList() ?? settings.ClipPresets,

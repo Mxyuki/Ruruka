@@ -98,6 +98,8 @@ export interface Settings {
   areSessionPartnersRemembered: boolean;
   /** Saving an anime or manga files it in the custom lists of `listRules`. */
   areListRulesApplied: boolean;
+  /** The AniList account the rules were turned on for; they file nothing on another one. */
+  listRulesViewerId: number | null;
   /** AniList's own status lists for a filed entry: left alone, hidden or shown. */
   statusListDisplay: StatusListDisplay;
   /** What each ruled custom list holds, for both media types. */

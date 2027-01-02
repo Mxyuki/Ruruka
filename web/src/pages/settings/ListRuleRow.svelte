@@ -14,7 +14,7 @@
   let { rule, onedit, onremove }: Props = $props();
 
   const problemNotes: Record<RuleProblem, string> = {
-    missingList: 'Cette liste n’existe plus sur AniList : modifie la règle pour en choisir une autre ou la recréer.',
+    missingList: 'Cette liste n’est pas sur ton compte AniList : modifie la règle et enregistre pour la créer, ou choisis-en une autre.',
     groupWatchList: 'En pause : cette liste est celle de tes group watch, remplie depuis leur page.',
   };
 

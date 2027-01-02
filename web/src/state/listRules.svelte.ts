@@ -9,7 +9,11 @@ const isSameList = (rule: ListRule, other: Pick<ListRule, 'type' | 'listName'>) 
 
 /** The viewer's rules for filing entries in their AniList custom lists. */
 class ListRulesStore {
-  isEnabled = $derived(session.settings?.areListRulesApplied ?? false);
+  // <-- Les règles valent pour le compte où elles ont été activées : changer de compte ne doit rien ranger sans accord -->
+  private isOwnAccount = $derived(session.viewer !== null && session.settings?.listRulesViewerId === session.viewer.id);
+  isEnabled = $derived((session.settings?.areListRulesApplied ?? false) && this.isOwnAccount);
+  /** The option is on, but for another AniList account. */
+  isPausedHere = $derived((session.settings?.areListRulesApplied ?? false) && !this.isOwnAccount);
   display: StatusListDisplay = $derived(session.settings?.statusListDisplay ?? 'keep');
   private rules = $derived(session.settings?.listRules ?? []);
 
@@ -48,6 +52,11 @@ class ListRulesStore {
   issueOf(entry: ListEntry): FilingIssue | null {
     const rules = this.activeRules(entry.media.type);
     return rules.length ? filingIssueOf(entry, rules, this.display) : null;
+  }
+
+  /** Turns the filing on for the signed-in account, or off. */
+  async setEnabled(isEnabled: boolean): Promise<void> {
+    await session.updateSettings({ areListRulesApplied: isEnabled, listRulesViewerId: session.viewer?.id });
   }
 
   /** Adds rules, or replaces the ones of the same lists, creating on AniList the lists it doesn't have. */

@@ -44,6 +44,14 @@
   const createFor = (listName: string) =>
     (editing = { rule: { type, listName, statuses: [], mediaStatuses: [], formats: [], genres: [] }, isExisting: false });
 
+  async function setEnabled(isEnabled: boolean) {
+    try {
+      await listRules.setEnabled(isEnabled);
+    } catch (error) {
+      toasts.error(error, 'Impossible de changer ce réglage');
+    }
+  }
+
   async function remove(rule: ListRule) {
     try {
       await listRules.remove(rule);
@@ -60,7 +68,10 @@
     Donne une règle à une liste perso d’AniList, comme « En cours et en diffusion ». Dès que tu finis un épisode, que tu modifies un dossier
     ou que sa diffusion commence ou se termine, Ruruka le met dans la bonne liste. Les listes sans règle ne bougent jamais.
   </p>
-  <Toggle checked={listRules.isEnabled} label="Ranger ma liste avec mes règles" onchange={(checked) => update({ areListRulesApplied: checked })} />
+  <Toggle checked={listRules.isEnabled} label="Ranger ma liste avec mes règles" onchange={setEnabled} />
+  {#if listRules.isPausedHere}
+    <p class="faint">Coupé sur ce compte AniList : tes règles sont gardées, réactive-les quand tu veux.</p>
+  {/if}
   {#if listRules.isEnabled}
     <p class="check">
       <a class="btn btn-secondary btn-sm" href="#{listFilingPath}"><Icon name="archive" size={14} /> Vérifier toute ma liste</a>

@@ -48,11 +48,12 @@ public sealed class ListRuleTests : IDisposable
     [Fact]
     public void Rules_ComeBackFromTheSettingsFile()
     {
-        new SettingsStore(_path).Apply(new SettingsPatch { AreListRulesApplied = true, StatusListDisplay = "hide", ListRules = [Rule()] });
+        new SettingsStore(_path).Apply(new SettingsPatch { AreListRulesApplied = true, ListRulesViewerId = 42, StatusListDisplay = "hide", ListRules = [Rule()] });
 
         var reloaded = new SettingsStore(_path).Current.ToPublic();
 
         Assert.True(reloaded.AreListRulesApplied);
+        Assert.Equal(42, reloaded.ListRulesViewerId);
         Assert.Equal("hide", reloaded.StatusListDisplay);
         var rule = Assert.Single(reloaded.ListRules);
         Assert.Equal("Completed [OVA]", rule.ListName);

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { groupWatch } from '../state/groupWatch.svelte';
+  import { liveAbout } from '../state/liveAbout.svelte';
   import { session } from '../state/session.svelte';
   import { toasts } from '../state/toasts.svelte';
   import Icon from './Icon.svelte';
@@ -27,6 +29,14 @@
       await session.login();
     }, 'Connexion impossible');
 
+  // <-- Tant que le compte est connecté : la séance est prévenue et le profil repasse au repos -->
+  const logout = () =>
+    run(async () => {
+      await groupWatch.leave();
+      await liveAbout.publishIdle();
+      await session.logout();
+    }, 'Déconnexion impossible');
+
   const loginWithToken = () => run(() => session.loginWithToken(manualToken), 'Ce jeton ne fonctionne pas');
 </script>
 
@@ -37,7 +47,7 @@
       <strong>{session.viewer.name}</strong>
       <span class="muted">Connecté·e à AniList</span>
     </div>
-    <button class="btn btn-ghost" type="button" onclick={() => run(() => session.logout(), 'Déconnexion impossible')}>
+    <button class="btn btn-ghost" type="button" disabled={isWorking} onclick={logout}>
       <Icon name="logout" size={14} /> Se déconnecter
     </button>
   </div>

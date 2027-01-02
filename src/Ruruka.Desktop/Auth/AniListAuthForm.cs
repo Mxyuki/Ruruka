@@ -7,7 +7,7 @@ namespace Ruruka.Desktop.Auth;
 /// <summary>
 /// Shows AniList's login page and captures the token from the implicit-grant redirect.
 /// The API client must use <see cref="RedirectUri"/>. That page also shows the token
-/// for manual copying if capture ever fails.
+/// for manual copying if capture ever fails. Each window starts signed out of AniList.
 /// </summary>
 internal sealed class AniListAuthForm : Form
 {
@@ -41,7 +41,10 @@ internal sealed class AniListAuthForm : Form
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        await _webView.EnsureCoreWebView2Async(_environment);
+        // <-- Navigation privée : AniList ne reconnaît pas le dernier compte utilisé et laisse choisir le sien -->
+        var options = _environment.CreateCoreWebView2ControllerOptions();
+        options.IsInPrivateModeEnabled = true;
+        await _webView.EnsureCoreWebView2Async(_environment, options);
         _webView.CoreWebView2.NavigationStarting += (_, args) => TryCapture(args.Uri);
         _webView.CoreWebView2.SourceChanged += (_, _) => TryCapture(_webView.Source.ToString());
         _webView.CoreWebView2.Navigate(
