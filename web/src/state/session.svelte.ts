@@ -1,5 +1,5 @@
 import { AniListError, setAccessToken } from '../api/client';
-import { fetchViewer, saveCustomListNames } from '../api/queries/user';
+import { fetchCustomListNames, fetchViewer, saveCustomListNames } from '../api/queries/user';
 import type { MediaType, ScoreFormat, Viewer } from '../api/types';
 import { invoke, type Settings, type SettingsPatch } from '../lib/bridge';
 import { siteBase } from '../lib/siteAddress';
@@ -73,11 +73,13 @@ class Session {
     return (type === 'ANIME' ? options?.animeList.customLists : options?.mangaList.customLists) ?? [];
   }
 
-  // <-- Création d'une liste perso : AniList attend la liste complète des noms -->
-  async addCustomList(type: MediaType, name: string): Promise<void> {
+  // <-- AniList attend tous les noms, rangés par position : relire d'abord évite de renommer une liste créée sur le site entre-temps -->
+  /** Creates the custom lists that don't exist yet. */
+  async addCustomLists(type: MediaType, names: string[]): Promise<void> {
     if (!this.viewer) return;
-    const names = [...this.customListNames(type), name];
-    const saved = await saveCustomListNames(type, names);
+    const existing = await fetchCustomListNames(type);
+    const missing = names.filter((name) => !existing.includes(name));
+    const saved = missing.length ? await saveCustomListNames(type, [...existing, ...missing]) : { customLists: existing };
     if (type === 'ANIME') this.viewer.mediaListOptions.animeList = saved;
     else this.viewer.mediaListOptions.mangaList = saved;
   }

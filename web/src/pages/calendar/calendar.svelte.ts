@@ -108,7 +108,7 @@ class CalendarStore {
     this.scheduleError = null;
     try {
       await mediaList.load('ANIME');
-      await mediaList.refreshIfAired('ANIME');
+      await mediaList.refreshIfOutdated('ANIME');
       await Promise.all([this.loadSchedules(firstDay), this.forgetFinishedMedia()]);
     } catch (error) {
       this.scheduleError = error instanceof Error ? error.message : String(error);

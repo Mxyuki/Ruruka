@@ -171,7 +171,12 @@ son lecteur ou ton [mpv](https://mpv.io) et **coche l'épisode toute seule** qua
   Ctrl+Tab / Ctrl+W marchent aussi. Ctrl+clic ouvre toujours la page AniList.
 - **Carnet de jour ou de nuit.** Thème clair, sombre, qui suit Windows, ou qui change selon
   l'heure (carnet de jour et carnet de nuit aux heures que tu choisis).
-- **Listes perso** : ajoute un anime à tes listes personnalisées depuis sa fiche, ou crées-en
+- **Des listes perso qui se rangent seules.** Donne une règle à une liste perso AniList (statut,
+  diffusion, format, genres), ou pars des modèles : « Watching [Airing] », « Completed [TV] »… Quand tu finis un
+  épisode, ou quand une diffusion commence ou se termine, Ruruka met l'anime dans la bonne liste. Elles peuvent
+  même remplacer Watching, Planning et Completed sur ton profil AniList. La page « Rangement » montre ce qui n'est pas à sa
+  place, à corriger un par un ou d'un coup. Tout se règle dans **Réglages → Listes perso**.
+- **Listes perso à la main** : ajoute un anime à tes listes personnalisées depuis sa fiche, ou crées-en
   une nouvelle.
 - **Discrète** : la croix range Ruruka près de l'horloge, et le suivi de l'épisode continue
   pendant que tu regardes. Ctrl+clic sur la croix quitte vraiment.

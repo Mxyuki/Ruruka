@@ -2,13 +2,13 @@
   import { tick, untrack } from 'svelte';
   import { fetchListTraits, type ListTraits } from '../../api/queries/list';
   import { fetchGenres, fetchTagGroups, type BrowseFilters, type BrowseMedia, type MediaSort } from '../../api/queries/search';
-  import type { MediaFormat, MediaSeason, MediaStatus, MediaType } from '../../api/types';
+  import type { MediaSeason, MediaType } from '../../api/types';
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
   import LoadingState from '../../components/LoadingState.svelte';
   import MediaCard from '../../components/MediaCard.svelte';
   import PageHeader from '../../components/PageHeader.svelte';
-  import { formatEnum } from '../../lib/format';
+  import { formatEnum, formatsByType, mediaStatuses } from '../../lib/format';
   import { fullRowCount, trackColumns } from '../../lib/gridColumns';
   import { currentTabPage, navigate, type RouteParams } from '../../lib/router.svelte';
   import { mediaList } from '../../state/mediaList.svelte';
@@ -40,11 +40,6 @@
   const typingPauseMs = 3000;
   const localPageSize = 30;
   const seasons: MediaSeason[] = ['WINTER', 'SPRING', 'SUMMER', 'FALL'];
-  const statuses: MediaStatus[] = ['RELEASING', 'FINISHED', 'NOT_YET_RELEASED', 'HIATUS', 'CANCELLED'];
-  const formats: Record<MediaType, MediaFormat[]> = {
-    ANIME: ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA', 'MUSIC'],
-    MANGA: ['MANGA', 'NOVEL', 'ONE_SHOT'],
-  };
   const sorts: [MediaSort, string][] = [
     ['TRENDING_DESC', 'Tendances'],
     ['POPULARITY_DESC', 'Popularité'],
@@ -280,14 +275,14 @@
       <span class="field-label">Format</span>
       <select class="select" bind:value={format}>
         <option value={undefined}>Tous</option>
-        {#each formats[type] as option (option)}<option value={option}>{formatEnum(option)}</option>{/each}
+        {#each formatsByType[type] as option (option)}<option value={option}>{formatEnum(option)}</option>{/each}
       </select>
     </label>
     <label>
       <span class="field-label">Statut</span>
       <select class="select" bind:value={status}>
         <option value={undefined}>Tous</option>
-        {#each statuses as option (option)}<option value={option}>{formatEnum(option)}</option>{/each}
+        {#each mediaStatuses as option (option)}<option value={option}>{formatEnum(option)}</option>{/each}
       </select>
     </label>
     <label>

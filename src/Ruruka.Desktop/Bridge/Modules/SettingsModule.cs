@@ -20,7 +20,6 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
     private const int MaxScreenNameLength = 64;
     private const int MaxLoadedTabCount = 20;
     private static readonly string[] DateParts = ["day", "month", "year"];
-    private static readonly string[] ListStatuses = ["CURRENT", "REPEATING", "PLANNING", "COMPLETED", "PAUSED", "DROPPED"];
 
     // AniList caps custom list names at 50 characters.
     private const int MaxCustomListNameLength = 50;
@@ -102,7 +101,7 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
         {
             throw new BridgeException("Ordre des sections invalide.");
         }
-        if (patch.ReadyStatuses is { } statuses && statuses.Any(status => !ListStatuses.Contains(status)))
+        if (patch.ReadyStatuses is { } statuses && statuses.Except(ListRuleCheck.ListStatuses).Any())
         {
             throw new BridgeException("Statut de liste inconnu.");
         }
@@ -137,6 +136,14 @@ internal sealed partial class SettingsModule(SettingsStore settings, Action onCh
         if (patch.PlayerScreenName is { Length: > MaxScreenNameLength })
         {
             throw new BridgeException("Nom d'écran invalide.");
+        }
+        if (patch.StatusListDisplay is { } display && !ListRuleCheck.IsKnownDisplay(display))
+        {
+            throw new BridgeException("Choix d'affichage des listes AniList inconnu.");
+        }
+        if (patch.ListRules is { } rules && ListRuleCheck.Problem(rules) is { } ruleProblem)
+        {
+            throw new BridgeException(ruleProblem);
         }
         ValidateClipPresets(patch.ClipPresets);
         if (!IsSiteText(patch.SearchSiteUrl) || !IsSiteText(patch.MangaSiteUrl) || !IsSiteText(patch.SongFileHostUrl))

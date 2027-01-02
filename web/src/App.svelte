@@ -26,6 +26,8 @@
   import { capture } from './state/capture.svelte';
   import { library } from './state/library.svelte';
   import { discordBrowsing } from './state/discordBrowsing.svelte';
+  import { listFiling } from './state/listFiling.svelte';
+  import { listRules } from './state/listRules.svelte';
   import { liveAbout } from './state/liveAbout.svelte';
   import { mediaList } from './state/mediaList.svelte';
   import { playback } from './state/playback.svelte';
@@ -139,6 +141,12 @@
       sharedWatches.init();
       void joinFromDiscord();
     });
+  });
+
+  // <-- À chaque lecture de la liste : une diffusion qui commence ou se termine fait changer un dossier de liste -->
+  $effect(() => {
+    const loadTimes = [mediaList.loadedAt('ANIME'), mediaList.loadedAt('MANGA')];
+    if (listRules.isEnabled && loadTimes.some((time) => time !== null)) untrack(() => void listFiling.followReleases());
   });
 </script>
 

@@ -11,6 +11,7 @@ export const mediaSummaryFields = `
   episodes
   chapters
   averageScore
+  genres
   season
   seasonYear
   nextAiringEpisode { episode airingAt }

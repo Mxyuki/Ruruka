@@ -1,11 +1,13 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { fetchLastWatchedTimes } from '../api/queries/activity';
-import { fetchPartnerLists, notesPerRequest, type NoteSave, type PartnerList, type PartnerRequest } from '../api/queries/list';
+import { fetchPartnerLists, type EntrySave, type PartnerList, type PartnerRequest } from '../api/queries/list';
 import type { ListEntry, MediaListStatus, MediaSummary } from '../api/types';
 import { parseGroupWatchNote, partnerKey, uniquePartners, writeGroupWatchNote, type Partner } from '../lib/groupWatchNote';
+import { enabledListNames } from '../lib/listRules';
 import { readPartnerIds, writePartnerIds, type PartnerIds } from '../lib/partnerIds';
 import { readSessionPartners, writeSessionPartners, type SessionPartners } from '../lib/sessionPartners';
-import { mediaList } from './mediaList.svelte';
+import { listRules } from './listRules.svelte';
+import { mediaList, type BulkProgress } from './mediaList.svelte';
 import { session } from './session.svelte';
 import { toasts } from './toasts.svelte';
 
@@ -23,14 +25,7 @@ export interface NoteRewrite {
   newEntry?: { status: MediaListStatus; progress: number };
 }
 
-export interface RewriteProgress {
-  done: number;
-  total: number;
-}
-
-const isInList = (entry: ListEntry, listName: string) => Boolean(entry.customLists?.some((list) => list.enabled && list.name === listName));
-
-const enabledLists = (entry: ListEntry) => entry.customLists?.filter((list) => list.enabled).map((list) => list.name) ?? [];
+const isInList = (entry: ListEntry, listName: string) => enabledListNames(entry).includes(listName);
 
 const isOngoing = (entry: ListEntry) => entry.status === 'CURRENT' || entry.status === 'REPEATING' || entry.status === 'PAUSED';
 
@@ -44,7 +39,7 @@ class SharedWatchesStore {
   hasList = $derived(this.listName !== '' && session.customListNames('ANIME').includes(this.listName));
   entries = $derived(this.hasList ? mediaList.list('ANIME').filter((entry) => isInList(entry, this.listName)) : []);
   /** The bulk note update running now, if any. */
-  rewriteProgress = $state<RewriteProgress | null>(null);
+  rewriteProgress = $state<BulkProgress | null>(null);
   private partnerLists = new SvelteMap<string, PartnerListState>();
   /** What each partner's loaded list was asked for, so only changed ones are asked again. */
   private partnerRequestKeys = new Map<string, string>();
@@ -119,55 +114,33 @@ class SharedWatchesStore {
       .map((entry) => ({ media: entry.media, partnersFrom: (noted) => noted.map((partner) => (partnerKey(partner) === fromKey ? to : partner)) }));
   }
 
-  // <-- Dix notes par requête, par la file espacée : des dizaines de notes d'un coup dépasseraient la limite AniList -->
   /** Rewrites the notes in batches, adding each anime to the group watch list when needed. Returns how many failed. */
   async rewriteNotes(rewrites: NoteRewrite[]): Promise<number> {
     if (this.rewriteProgress) throw new Error('Une mise à jour des notes est déjà en cours.');
-    const saves = rewrites.map((rewrite) => this.noteSaveFor(rewrite)).filter((save): save is NoteSave => save !== null);
-    this.rewriteProgress = { done: 0, total: saves.length };
-    const failedTitles: string[] = [];
+    const needed = new Map(rewrites.filter((rewrite) => this.noteSaveFor(rewrite)).map((rewrite) => [rewrite.media.id, rewrite]));
+    const report = (done: number) => (this.rewriteProgress = { done, total: needed.size, remainingRequests: needed.size - done });
+    report(0);
     try {
-      for (let start = 0; start < saves.length; start += notesPerRequest) {
-        const batch = saves.slice(start, start + notesPerRequest);
-        const results = await this.saveBatch(batch);
-        results.forEach((result, index) => {
-          if (result instanceof Error) failedTitles.push(this.titleOf(rewrites, batch[index]!.mediaId));
-        });
-        this.rewriteProgress = { done: start + batch.length, total: saves.length };
-      }
+      const failedIds = await mediaList.saveInBatches([...needed.keys()], (mediaId) => this.noteSaveFor(needed.get(mediaId)!), report);
+      const failedTitles = failedIds.map((mediaId) => needed.get(mediaId)!.media.title.userPreferred);
+      if (failedTitles.length) toasts.error(new Error(failedTitles.join(', ')), `${failedTitles.length} note(s) n’ont pas pu être réécrites`);
+      return failedTitles.length;
     } finally {
       this.rewriteProgress = null;
     }
-    if (failedTitles.length) toasts.error(new Error(failedTitles.join(', ')), `${failedTitles.length} note(s) n’ont pas pu être réécrites`);
-    return failedTitles.length;
-  }
-
-  // <-- Si AniList refusait la requête groupée entière, chaque note repart seule plutôt que d'échouer en bloc -->
-  private async saveBatch(batch: NoteSave[]): Promise<(ListEntry | Error)[]> {
-    try {
-      return await mediaList.saveNotes(batch);
-    } catch (error) {
-      if (batch.length === 1) return [error instanceof Error ? error : new Error(String(error))];
-      const results: (ListEntry | Error)[] = [];
-      for (const save of batch) results.push(...(await this.saveBatch([save])));
-      return results;
-    }
-  }
-
-  private titleOf(rewrites: NoteRewrite[], mediaId: number): string {
-    return rewrites.find((rewrite) => rewrite.media.id === mediaId)?.media.title.userPreferred ?? String(mediaId);
   }
 
   /** The save a rewrite needs, or null when the note and the list already say it. */
-  private noteSaveFor({ media, partnersFrom, newEntry }: NoteRewrite): NoteSave | null {
+  private noteSaveFor({ media, partnersFrom, newEntry }: NoteRewrite): EntrySave | null {
     const entry = mediaList.entryFor(media.id);
     const { partners, personalNote } = parseGroupWatchNote(entry?.notes ?? null);
     const notes = writeGroupWatchNote({ partners: partnersFrom(partners), personalNote });
     const isListed = Boolean(entry && this.hasList && isInList(entry, this.listName));
     if (entry && isListed && notes === (entry.notes ?? '')) return null;
-    const customLists = this.hasList && !isListed ? [...(entry ? enabledLists(entry) : []), this.listName] : undefined;
+    const customLists = this.hasList && !isListed ? [...enabledListNames(entry), this.listName] : undefined;
     const added = entry ? {} : (newEntry ?? { status: 'PLANNING' as const, progress: 0 });
-    return { mediaId: media.id, notes, ...added, ...(customLists && { customLists }) };
+    const changes = { notes, ...added, ...(customLists && { customLists }) };
+    return { mediaId: media.id, ...changes, ...listRules.changesFor(media, entry, changes) };
   }
 
   // <-- Seules les personnes dont les anime partagés ont changé sont redemandées, plusieurs par requête -->
@@ -237,7 +210,7 @@ class SharedWatchesStore {
     const { partners, personalNote } = parseGroupWatchNote(entry.notes);
     const added = keptNames.map((name): Partner => ({ name, isOnAniList: true }));
     const notes = writeGroupWatchNote({ partners: uniquePartners([...partners, ...added]), personalNote });
-    const customLists = this.hasList && !isInList(entry, this.listName) ? [...enabledLists(entry), this.listName] : undefined;
+    const customLists = this.hasList && !isInList(entry, this.listName) ? [...enabledListNames(entry), this.listName] : undefined;
     await mediaList.saveAsIs(entry.media, { notes, ...(customLists && { customLists }) });
     this.dismissSuggestion(suggestion.mediaId);
     void this.loadPartnerLists();

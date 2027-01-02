@@ -68,6 +68,9 @@ public sealed class SettingsStore
         LoadedTabCount = patch.LoadedTabCount ?? settings.LoadedTabCount,
         GroupWatchListName = patch.GroupWatchListName ?? settings.GroupWatchListName,
         AreSessionPartnersRemembered = patch.AreSessionPartnersRemembered ?? settings.AreSessionPartnersRemembered,
+        AreListRulesApplied = patch.AreListRulesApplied ?? settings.AreListRulesApplied,
+        StatusListDisplay = patch.StatusListDisplay ?? settings.StatusListDisplay,
+        ListRules = patch.ListRules ?? settings.ListRules,
         ClipPresets = patch.ClipPresets?.Select(preset => preset with { IsBuiltIn = false }).ToList() ?? settings.ClipPresets,
     });
 

@@ -57,7 +57,6 @@ export interface MediaDetails extends MediaSummary {
   duration: number | null;
   volumes: number | null;
   source: string | null;
-  genres: string[];
   meanScore: number | null;
   popularity: number | null;
   favourites: number | null;
@@ -92,7 +91,6 @@ const mediaQuery = `
       duration
       volumes
       source
-      genres
       meanScore
       popularity
       favourites

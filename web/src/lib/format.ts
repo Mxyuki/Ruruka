@@ -1,4 +1,4 @@
-import type { FuzzyDate, MediaListStatus, MediaSeason, MediaSummary, MediaType, ScoreFormat } from '../api/types';
+import type { FuzzyDate, MediaFormat, MediaListStatus, MediaSeason, MediaStatus, MediaSummary, MediaType, ScoreFormat } from '../api/types';
 
 const enumAcronyms = new Set(['TV', 'OVA', 'ONA']);
 const enumLabels: Record<string, string> = {
@@ -6,6 +6,15 @@ const enumLabels: Record<string, string> = {
   CANCELLED: 'Annulé', HIATUS: 'En pause', MOVIE: 'Film', SPECIAL: 'Spécial', MUSIC: 'Clip', ONE_SHOT: 'One shot',
   WINTER: 'Hiver', SPRING: 'Printemps', SUMMER: 'Été', FALL: 'Automne',
 };
+
+/** The formats a list or a search of this type can hold, in display order. */
+export const formatsByType: Record<MediaType, MediaFormat[]> = {
+  ANIME: ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA', 'MUSIC'],
+  MANGA: ['MANGA', 'NOVEL', 'ONE_SHOT'],
+};
+
+/** Where a release can stand, in display order. */
+export const mediaStatuses: MediaStatus[] = ['RELEASING', 'FINISHED', 'NOT_YET_RELEASED', 'HIATUS', 'CANCELLED'];
 
 /** Turns AniList enum values into labels: "LIGHT_NOVEL" → "Light Novel". */
 export function formatEnum(value: string | null | undefined): string {

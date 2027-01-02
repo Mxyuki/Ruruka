@@ -27,7 +27,7 @@ export interface BrowseFilters {
   sort: MediaSort;
 }
 
-export type BrowseMedia = MediaSummary & { genres: string[]; tags?: { name: string; rank: number }[] };
+export type BrowseMedia = MediaSummary & { tags?: { name: string; rank: number }[] };
 
 export interface BrowseResult {
   pageInfo: PageInfo;
@@ -47,7 +47,7 @@ const browseQuery = (withTagRanks: boolean) => `
         type: $type, search: $search, genre_in: $genres, genre_not_in: $excludedGenres, tag_in: $tags,
         tag_not_in: $excludedTags, minimumTagRank: $minimumTagRank, seasonYear: $year, season: $season,
         format_in: $formats, status: $status, onList: $onList, sort: $sort, isAdult: false
-      ) { ${mediaSummaryFields} genres ${withTagRanks ? 'tags { name rank }' : ''} }
+      ) { ${mediaSummaryFields} ${withTagRanks ? 'tags { name rank }' : ''} }
     }
   }
 `;

@@ -45,6 +45,7 @@ export interface MediaSummary {
   episodes: number | null;
   chapters: number | null;
   averageScore: number | null;
+  genres: string[];
   season: MediaSeason | null;
   seasonYear: number | null;
   nextAiringEpisode: AiringEpisode | null;
@@ -121,5 +122,5 @@ export interface ComparisonEntry {
   score100: number;
   /** In the viewer's format, for display and filters. */
   score: number;
-  media: MediaSummary & { genres: string[]; popularity: number | null; tags: { name: string; rank: number; isMediaSpoiler: boolean }[] };
+  media: MediaSummary & { popularity: number | null; tags: { name: string; rank: number; isMediaSpoiler: boolean }[] };
 }

@@ -105,7 +105,7 @@ class ForYou {
 
     // <-- Seuls le résumé et les raisons sont gardés, pas les centaines de candidats -->
     const picks = rankRecommendations(candidates, entries, profile, pickCount).map(({ media, reasons }) => {
-      const { genres: _genres, tags: _tags, relations: _relations, popularity: _popularity, ...summary } = media;
+      const { tags: _tags, relations: _relations, popularity: _popularity, ...summary } = media;
       return { media: summary, reasons };
     });
     this.all = picks;

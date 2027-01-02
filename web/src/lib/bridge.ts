@@ -1,5 +1,6 @@
 import type { MediaListStatus } from '../api/types';
 import type { CropRect } from './cropRect';
+import type { ListRule, StatusListDisplay } from './listRules';
 
 /** "system" follows the Windows app mode (light or dark); "schedule" switches at two times of day. */
 export type Theme = 'light' | 'dark' | 'system' | 'schedule';
@@ -95,6 +96,12 @@ export interface Settings {
   groupWatchListName: string;
   /** A finished episode in a session remembers who watched it, for the group watch page to offer. */
   areSessionPartnersRemembered: boolean;
+  /** Saving an anime or manga files it in the custom lists of `listRules`. */
+  areListRulesApplied: boolean;
+  /** AniList's own status lists for a filed entry: left alone, hidden or shown. */
+  statusListDisplay: StatusListDisplay;
+  /** What each ruled custom list holds, for both media types. */
+  listRules: ListRule[];
 }
 
 export type DatePart = 'day' | 'month' | 'year';

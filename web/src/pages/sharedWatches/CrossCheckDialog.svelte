@@ -3,6 +3,8 @@
   import { fetchNotedList, type NotedList } from '../../api/queries/list';
   import { fetchMediaSummaries } from '../../api/queries/media';
   import type { MediaSummary } from '../../api/types';
+  import BulkProgressBar from '../../components/BulkProgressBar.svelte';
+  import { bulkPaceNote, formatBulkTime } from '../../components/bulkTime';
   import Modal from '../../components/Modal.svelte';
   import { partnerKey } from '../../lib/groupWatchNote';
   import { mediaList } from '../../state/mediaList.svelte';
@@ -13,8 +15,6 @@
   import CrossCheckMembers from './CrossCheckMembers.svelte';
   import CrossCheckPicks from './CrossCheckPicks.svelte';
   import FriendNameField from '../../components/FriendNameField.svelte';
-  import RewriteProgress from './RewriteProgress.svelte';
-  import { formatRewriteTime, rewritePaceNote } from './rewriteTime';
 
   interface Props {
     /** The friend's AniList name when known. */
@@ -96,8 +96,8 @@
 </script>
 
 <Modal open title="Croiser avec le carnet d’un ami" width="600px" onclose={() => !isRunning && onclose()}>
-  {#if isRunning}
-    <RewriteProgress />
+  {#if sharedWatches.rewriteProgress}
+    <BulkProgressBar progress={sharedWatches.rewriteProgress} unit="note" doneLabel="réécrites" />
   {:else if step === 'ask'}
     <!-- Pseudo de l'ami -->
     <p class="lead">
@@ -125,9 +125,9 @@
       {changingFinds.length} note{changingFinds.length > 1 ? 's' : ''} à réécrire, avec @{friend.name}{keptKeys.length ? ` et ${keptKeys.length} autre${keptKeys.length > 1 ? 's' : ''} complice${keptKeys.length > 1 ? 's' : ''}` : ''}.
     </p>
     <p class="cost">
-      Temps estimé : <strong>{formatRewriteTime(changingFinds.length)}</strong>
+      Temps estimé : <strong>{formatBulkTime(changingFinds.length)}</strong>
     </p>
-    <p class="faint note">{rewritePaceNote()}</p>
+    <p class="faint note">{bulkPaceNote('note')}</p>
     <p class="faint note">Les anime absents de ta liste y sont ajoutés avec le statut de {friend.name}, et tous rejoignent « {sharedWatches.listName} ».</p>
   {/if}
 

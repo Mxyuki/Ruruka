@@ -2,26 +2,31 @@
   import ArtSlot from '../../components/ArtSlot.svelte';
   import PageHeader from '../../components/PageHeader.svelte';
   import type { SettingsPatch } from '../../lib/bridge';
+  import { currentTabPage } from '../../lib/router.svelte';
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
   import CaptureTab from './CaptureTab.svelte';
   import GeneralTab from './GeneralTab.svelte';
   import LibraryTab from './LibraryTab.svelte';
+  import ListRulesTab from './ListRulesTab.svelte';
   import PagesTab from './PagesTab.svelte';
   import PlaybackTab from './PlaybackTab.svelte';
   import './settings.css';
 
-  type TabKey = 'general' | 'playback' | 'capture' | 'library' | 'pages';
+  type TabKey = 'general' | 'playback' | 'capture' | 'library' | 'lists' | 'pages';
 
   const tabs: [TabKey, string][] = [
     ['general', 'Général'],
     ['playback', 'Lecture'],
     ['capture', 'Capture et clips'],
     ['library', 'Bibliothèque'],
+    ['lists', 'Listes perso'],
     ['pages', 'Pages et profil'],
   ];
 
-  let tab = $state<TabKey>('general');
+  // <-- Un lien peut ouvrir un onglet précis : « /settings?tab=lists » -->
+  const askedTab = currentTabPage().query().get('tab');
+  let tab = $state<TabKey>(tabs.find(([key]) => key === askedTab)?.[0] ?? 'general');
 
   async function update(patch: SettingsPatch) {
     try {
@@ -51,6 +56,8 @@
       <CaptureTab {update} />
     {:else if tab === 'library'}
       <LibraryTab {update} />
+    {:else if tab === 'lists'}
+      <ListRulesTab {update} />
     {:else}
       <PagesTab {update} />
     {/if}

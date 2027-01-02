@@ -13,7 +13,7 @@ export interface SavedPicks {
 }
 
 // <-- Le numéro change avec la forme des données : une ancienne sauvegarde est alors ignorée, puis refaite -->
-const storageKey = 'ruruka.forYou.1';
+const storageKey = 'ruruka.forYou.2';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { maxListNameLength } from '../../lib/listRules';
   import { session } from '../../state/session.svelte';
   import { sharedWatches } from '../../state/sharedWatches.svelte';
   import { toasts } from '../../state/toasts.svelte';
@@ -9,8 +10,6 @@
   }
 
   let { isCompact = false }: Props = $props();
-
-  const maxNameLength = 40;
 
   let newName = $state('');
   let isSaving = $state(false);
@@ -35,10 +34,10 @@
 
   // <-- Une nouvelle liste perso est créée sur AniList puis associée tout de suite -->
   function create() {
-    const name = newName.trim().slice(0, maxNameLength);
+    const name = newName.trim().slice(0, maxListNameLength);
     if (!name) return;
     void run(async () => {
-      if (!names.includes(name)) await session.addCustomList('ANIME', name);
+      if (!names.includes(name)) await session.addCustomLists('ANIME', [name]);
       await sharedWatches.chooseList(name);
       newName = '';
       toasts.success(`La liste « ${name} » rassemble maintenant tes group watch.`);
@@ -65,7 +64,7 @@
       </select>
     {/if}
     <form class="create" onsubmit={(event) => { event.preventDefault(); create(); }}>
-      <input class="input" placeholder="Ou créer une liste, par exemple « Group watch »" maxlength={maxNameLength} bind:value={newName} />
+      <input class="input" placeholder="Ou créer une liste, par exemple « Group watch »" maxlength={maxListNameLength} bind:value={newName} />
       <button class="btn btn-secondary" type="submit" disabled={isSaving || !newName.trim()}>Créer</button>
     </form>
   </section>

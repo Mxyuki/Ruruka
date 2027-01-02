@@ -144,6 +144,17 @@ const updateCustomListsMutations: Record<MediaType, string> = {
 };
 
 /** Replaces the user's custom list names for one media type; returns AniList's updated list options. */
+const customListNamesQuery = `
+  query { Viewer { mediaListOptions { animeList { customLists } mangaList { customLists } } } }
+`;
+
+/** The viewer's custom lists as they are on AniList now. */
+export async function fetchCustomListNames(type: MediaType): Promise<string[]> {
+  const { Viewer: viewer } = await gql<{ Viewer: Pick<Viewer, 'mediaListOptions'> }>(customListNamesQuery);
+  const { animeList, mangaList } = viewer.mediaListOptions;
+  return (type === 'ANIME' ? animeList : mangaList).customLists ?? [];
+}
+
 export async function saveCustomListNames(type: MediaType, names: string[]): Promise<Viewer['mediaListOptions']['animeList']> {
   const { UpdateUser } = await gql<{ UpdateUser: { mediaListOptions: Viewer['mediaListOptions'] } }>(updateCustomListsMutations[type], { names });
   return type === 'ANIME' ? UpdateUser.mediaListOptions.animeList : UpdateUser.mediaListOptions.mangaList;

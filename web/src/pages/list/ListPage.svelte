@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fetchUserList } from '../../api/queries/list';
-  import { listStatuses, type MediaListStatus, type MediaSummary, type MediaType, type PublicListEntry } from '../../api/types';
+  import { listStatuses, type MediaSummary, type MediaType, type PublicListEntry } from '../../api/types';
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
   import ListEditor from '../../components/ListEditor.svelte';
@@ -11,10 +11,12 @@
   import type { RouteParams } from '../../lib/router.svelte';
   import { userPath } from '../../lib/routes';
   import { normalizeForMatch } from '../../lib/titleMatch';
+  import { listRules } from '../../state/listRules.svelte';
   import { mediaList, totalUnits } from '../../state/mediaList.svelte';
   import { session } from '../../state/session.svelte';
   import { toasts } from '../../state/toasts.svelte';
   import ListRow from './ListRow.svelte';
+  import ListTabs, { type ListTab, type ListTabKey } from './ListTabs.svelte';
   import { anySeason, isInSeasonRange, isSeasonRangeSet } from './seasonRange';
   import SeasonRangeFilter from './SeasonRangeFilter.svelte';
 
@@ -27,8 +29,7 @@
   // <-- Sans nom dans l'adresse, c'est la liste du lecteur ; celle d'un autre est en lecture seule -->
   const isOwnList = $derived(!params.name || params.name === session.viewer?.name);
   let otherEntries = $state<PublicListEntry[] | null>(null);
-  // <-- Onglet actif : tout, un statut, ou une liste perso (préfixée « list: ») -->
-  let activeStatus = $state<MediaListStatus | 'ALL' | `list:${string}`>('CURRENT');
+  let pickedTab = $state<ListTabKey | null>(null);
   // <-- La recherche couvre tous les titres déjà chargés avec la liste (romaji, anglais, japonais, synonymes) : aucun appel en plus -->
   const searchableTitles = ({ media }: PublicListEntry) =>
     [media.title.userPreferred, media.title.romaji, media.title.english, media.title.native, ...media.synonyms].filter((title): title is string => Boolean(title));
@@ -65,18 +66,29 @@
   const isInList = (entry: PublicListEntry, name: string) => Boolean(entry.customLists?.some((list) => list.name === name && list.enabled));
   // <-- Les compteurs des onglets suivent la période choisie ; l'en-tête garde le total du dossier -->
   const periodEntries = $derived(allEntries.filter((entry) => isInSeasonRange(entry.media, seasonRange)));
-  const listCounts = $derived(Object.fromEntries(customLists.map((name) => [name, periodEntries.filter((entry) => isInList(entry, name)).length])));
 
-  function matchesTab(entry: PublicListEntry): boolean {
-    if (activeStatus === 'ALL') return true;
-    if (activeStatus.startsWith('list:')) return isInList(entry, activeStatus.slice('list:'.length));
-    return entry.status === activeStatus;
+  // <-- Quand les listes perso remplacent celles d'AniList, elles passent devant, et un statut ne montre que ses dossiers non cachés -->
+  const isStatusReplaced = $derived(isOwnList && listRules.display === 'hide' && listRules.activeRules(type).length > 0);
+  const isInStatus = (entry: PublicListEntry, status: string) =>
+    entry.status === status && !(isStatusReplaced && mediaList.entryFor(entry.mediaId)?.hiddenFromStatusLists);
+
+  function matchesTab(entry: PublicListEntry, tab: ListTabKey): boolean {
+    if (tab === 'ALL') return true;
+    return tab.startsWith('list:') ? isInList(entry, tab.slice('list:'.length)) : isInStatus(entry, tab);
   }
 
-  const countByStatus = (entries: PublicListEntry[]) =>
-    Object.fromEntries(listStatuses.map((status) => [status, entries.filter((entry) => entry.status === status).length]));
-  const counts = $derived(countByStatus(allEntries));
-  const periodCounts = $derived(countByStatus(periodEntries));
+  const countIn = (entries: PublicListEntry[], tab: ListTabKey) => entries.filter((entry) => matchesTab(entry, tab)).length;
+  const tabs = $derived.by((): ListTab[] => {
+    const statusTabs = listStatuses
+      .filter((status) => countIn(allEntries, status))
+      .map((status): ListTab => ({ key: status, label: formatListStatus(status, type), count: countIn(periodEntries, status), color: statusColor(status) }));
+    const listTabs = customLists.map((name): ListTab => ({ key: `list:${name}`, label: name, count: countIn(periodEntries, `list:${name}`) }));
+    const all: ListTab = { key: 'ALL', label: 'Tout', count: periodEntries.length };
+    return isStatusReplaced ? [all, ...listTabs, ...statusTabs] : [all, ...statusTabs, ...listTabs];
+  });
+  const firstListTab = $derived(tabs.find((tab) => tab.key.startsWith('list:') && tab.count));
+  const activeTab: ListTabKey = $derived(pickedTab ?? (isStatusReplaced && firstListTab ? firstListTab.key : 'CURRENT'));
+  const countStatus = (status: string) => allEntries.filter((entry) => entry.status === status).length;
 
   const sorters: Record<SortKey, (a: PublicListEntry, b: PublicListEntry) => number> = {
     updated: (a, b) => b.updatedAt - a.updatedAt,
@@ -88,7 +100,7 @@
   const visibleEntries = $derived.by(() => {
     const query = normalizeForMatch(filter);
     return periodEntries
-      .filter((entry) => matchesTab(entry))
+      .filter((entry) => matchesTab(entry, activeTab))
       .filter((entry) => !query || searchableTitles(entry).some((title) => normalizeForMatch(title).includes(query)))
       .sort(sorters[sortKey]);
   });
@@ -113,29 +125,12 @@
 <div class="page">
   <PageHeader
     title={isOwnList ? `Mes ${typeLabel}` : `Les ${typeLabel} de ${params.name}`}
-    note={isLoaded ? `${allEntries.length} dossiers · ${counts.CURRENT ?? 0} en cours · ${counts.COMPLETED ?? 0} résolus` : undefined}
+    note={isLoaded ? `${allEntries.length} dossiers · ${countStatus('CURRENT')} en cours · ${countStatus('COMPLETED')} résolus` : undefined}
     actions={isOwnList ? undefined : profileLink}
   />
 
   <div class="toolbar">
-    <div class="tabs" role="tablist">
-      <button class="chip" class:is-active={activeStatus === 'ALL'} type="button" onclick={() => (activeStatus = 'ALL')}>
-        Tout <span class="count">{periodEntries.length}</span>
-      </button>
-      {#each listStatuses as status (status)}
-        {#if counts[status]}
-          <button class="chip" class:is-active={activeStatus === status} type="button" onclick={() => (activeStatus = status)}>
-            <span class="dot" style:background={statusColor(status)}></span>
-            {formatListStatus(status, type)} <span class="count">{periodCounts[status]}</span>
-          </button>
-        {/if}
-      {/each}
-      {#each customLists as name (name)}
-        <button class="chip is-list" class:is-active={activeStatus === `list:${name}`} type="button" onclick={() => (activeStatus = `list:${name}`)}>
-          {name} <span class="count">{listCounts[name] ?? 0}</span>
-        </button>
-      {/each}
-    </div>
+    <ListTabs {tabs} active={activeTab} onpick={(key) => (pickedTab = key)} />
 
     <div class="controls">
       <input class="input" type="search" placeholder="Chercher un titre" bind:value={filter} />
@@ -195,30 +190,9 @@
     margin-bottom: var(--space4);
   }
 
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space2);
-  }
-
-  .chip {
-    border: 0;
-    cursor: pointer;
-  }
-
-  .chip.is-list {
-    border-style: dashed;
-  }
-
   .count {
     color: var(--textFaint);
     font-size: var(--fontSizeXs);
-  }
-
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
   }
 
   .controls {

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { isActive } from '../lib/router.svelte';
-  import { userPath } from '../lib/routes';
+  import { listFilingPath, userPath } from '../lib/routes';
   import { groupWatch } from '../state/groupWatch.svelte';
+  import { listFiling } from '../state/listFiling.svelte';
+  import { listRules } from '../state/listRules.svelte';
   import { playback } from '../state/playback.svelte';
   import { session } from '../state/session.svelte';
   import { sharedWatches } from '../state/sharedWatches.svelte';
@@ -15,10 +17,14 @@
     badge?: number;
   }
 
+  const misfiledCount = $derived(listFiling.issues('ANIME').length + listFiling.issues('MANGA').length);
+  const filingItem: NavItem[] = $derived(listRules.isEnabled ? [{ label: 'Rangement', path: listFilingPath, icon: 'archive', badge: misfiledCount || undefined }] : []);
+
   const navigation: NavItem[] = $derived([
     { label: 'Accueil', path: '/', icon: 'home' },
     { label: 'Mes anime', path: '/list/anime', icon: 'tv' },
     { label: 'Mes manga', path: '/list/manga', icon: 'book' },
+    ...filingItem,
     { label: 'Calendrier', path: '/calendar', icon: 'calendar' },
     { label: 'Explorer', path: '/search/anime', icon: 'search' },
     { label: 'Personnes', path: '/people', icon: 'user' },

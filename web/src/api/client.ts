@@ -163,6 +163,17 @@ function inBackgroundQueue<T>(query: string, load: () => Promise<T>): Promise<T>
   return request;
 }
 
+/**
+ * Resolves when the background queue is free, or as soon as `signal` aborts. Bulk work prepares each request
+ * after this wait, so what the person changed meanwhile is taken into account.
+ */
+export function backgroundTurn(signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    void backgroundQueue.then(() => resolve());
+    signal?.addEventListener('abort', () => resolve(), { once: true });
+  });
+}
+
 /** Like `gql`, but queued and spaced out, leaving room for the person's own requests: for bulk work such as library matching. */
 export function gqlBackground<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
   return inBackgroundQueue(query, async () => throwFirstError(await send<T>(query, variables, true)));

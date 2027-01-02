@@ -39,6 +39,7 @@ const pageActivities: Record<string, string> = {
   about: 'Écrit sa bio',
   'shared-watches': 'Range ses group watch',
   'group-watch': 'Prépare une séance',
+  'list-filing': 'Range ses listes',
   releases: 'Cherche des épisodes',
   library: 'Range sa bibliothèque',
   settings: 'Dans les réglages',

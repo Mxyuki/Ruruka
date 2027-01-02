@@ -19,7 +19,7 @@ export interface CandidateSearch {
 const pagesPerRequest = 5;
 const perPage = 50;
 
-const candidateFields = `${mediaSummaryFields} genres popularity tags { name rank isMediaSpoiler } relations { edges { relationType node { id type } } }`;
+const candidateFields = `${mediaSummaryFields} popularity tags { name rank isMediaSpoiler } relations { edges { relationType node { id type } } }`;
 
 interface PageRequest {
   /** The GraphQL arguments of `media(…)`, reading the variable named in `variable`. */

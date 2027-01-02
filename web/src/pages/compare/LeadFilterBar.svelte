@@ -6,7 +6,7 @@
   import { togglePick } from '../../lib/filterPicks';
   import { session } from '../../state/session.svelte';
   import type { MediaFormat, MediaType } from '../../api/types';
-  import { formatEnum } from '../../lib/format';
+  import { formatEnum, formatsByType } from '../../lib/format';
   import { scoreThresholds, type LeadFilters, type LeadMode, type LeadSort } from './leads';
 
   interface Props {
@@ -20,10 +20,6 @@
 
   let { filters = $bindable(), genres, mode, otherName, type }: Props = $props();
 
-  const formatsByType: Record<MediaType, MediaFormat[]> = {
-    ANIME: ['TV', 'TV_SHORT', 'MOVIE', 'OVA', 'ONA', 'SPECIAL', 'MUSIC'],
-    MANGA: ['MANGA', 'NOVEL', 'ONE_SHOT'],
-  };
   const unitsLabel = $derived(type === 'MANGA' ? 'Chapitres' : 'Épisodes');
 
   // <-- Aucun format coché veut dire tous ; cocher en garde seulement ceux-là -->

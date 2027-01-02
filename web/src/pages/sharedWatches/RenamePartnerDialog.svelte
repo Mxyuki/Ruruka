@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { findUserByName, type SocialUser } from '../../api/queries/social';
+  import BulkProgressBar from '../../components/BulkProgressBar.svelte';
+  import { bulkPaceNote, formatBulkTime } from '../../components/bulkTime';
   import Icon from '../../components/Icon.svelte';
   import Modal from '../../components/Modal.svelte';
   import { forbiddenNameCharacters, partnerKey, type Partner } from '../../lib/groupWatchNote';
@@ -8,8 +10,6 @@
   import { toasts } from '../../state/toasts.svelte';
   import FriendNameField from '../../components/FriendNameField.svelte';
   import PartnerDot from '../../components/PartnerDot.svelte';
-  import RewriteProgress from './RewriteProgress.svelte';
-  import { formatRewriteTime, rewritePaceNote } from './rewriteTime';
 
   interface Props {
     partner: Partner;
@@ -79,8 +79,8 @@
 </script>
 
 <Modal open title="Mettre à jour {partner.name}" width="520px" onclose={() => !isRunning && onclose()}>
-  {#if isRunning}
-    <RewriteProgress />
+  {#if sharedWatches.rewriteProgress}
+    <BulkProgressBar progress={sharedWatches.rewriteProgress} unit="note" doneLabel="réécrites" />
   {:else}
     <!-- Nouveau nom ou compte AniList -->
     <p class="lead">
@@ -107,8 +107,8 @@
 
     <!-- Ce que coûte la mise à jour -->
     <p class="cost">
-      {noteCount} note{noteCount > 1 ? 's' : ''} à réécrire · <strong>{formatRewriteTime(noteCount)}</strong>
-      <span class="faint pace">{rewritePaceNote()}</span>
+      {noteCount} note{noteCount > 1 ? 's' : ''} à réécrire · <strong>{formatBulkTime(noteCount)}</strong>
+      <span class="faint pace">{bulkPaceNote('note')}</span>
     </p>
   {/if}
 

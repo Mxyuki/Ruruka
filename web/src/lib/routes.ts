@@ -30,6 +30,7 @@ export const routes: RouteDefinition[] = [
   { pattern: '/shared-watches', load: page(() => import('../pages/sharedWatches/SharedWatchesPage.svelte')), title: () => 'Group watch' },
   { pattern: '/group-watch', load: page(() => import('../pages/groupWatch/GroupWatchPage.svelte')), title: () => 'Séance' },
   { pattern: '/releases/:id', load: page(() => import('../pages/releases/ReleasesPage.svelte')), title: () => 'Recherche' },
+  { pattern: '/list-filing', load: page(() => import('../pages/listFiling/ListFilingPage.svelte')), title: () => 'Rangement' },
   { pattern: '/library', load: page(() => import('../pages/library/LibraryPage.svelte')), title: () => 'Bibliothèque' },
   { pattern: '/settings', load: page(() => import('../pages/settings/SettingsPage.svelte')), title: () => 'Réglages' },
 ];
@@ -48,6 +49,9 @@ export const userSectionPath = (name: string, section: ProfileSection) => `${use
 export const userListPath = (name: string, type: MediaType) => `${userPath(name)}/list/${type === 'MANGA' ? 'manga' : 'anime'}`;
 export const aboutEditorPath = '/about/edit';
 export const groupWatchPath = '/group-watch';
+export const listFilingPath = '/list-filing';
+/** The settings tab holding the custom list rules. */
+export const listRulesPath = '/settings?tab=lists';
 
 const anilistLink = /^https?:\/\/anilist\.co\/(anime|manga|character|staff|studio|user|activity)\/([^/?#]+)/;
 

@@ -147,6 +147,15 @@ public sealed record AppSettings
     /// <summary>A finished episode in a session remembers who watched it, for the group watch page to offer.</summary>
     public bool AreSessionPartnersRemembered { get; init; } = true;
 
+    /// <summary>Saving an anime or manga files it in the custom lists of <see cref="ListRules"/> (off by default).</summary>
+    public bool AreListRulesApplied { get; init; }
+
+    /// <summary>AniList's status lists for a filed entry: "keep" (left alone), "hide" (custom lists replace them) or "show".</summary>
+    public string StatusListDisplay { get; init; } = "keep";
+
+    /// <summary>What each ruled custom list holds; lists without a rule are never touched.</summary>
+    public IReadOnlyList<ListRule> ListRules { get; init; } = [];
+
     public PublicSettings ToPublic() => new(
         AniListClientId,
         ProtectedToken is not null,
@@ -195,7 +204,10 @@ public sealed record AppSettings
         GroupWatchListName,
         AreSessionPartnersRemembered,
         AnimeSearchTemplate,
-        EpisodeSearchTemplate);
+        EpisodeSearchTemplate,
+        AreListRulesApplied,
+        StatusListDisplay,
+        ListRules);
 }
 
 /// <summary>The settings the UI may see: the token is reduced to whether one exists.</summary>
@@ -247,7 +259,10 @@ public sealed record PublicSettings(
     string GroupWatchListName,
     bool AreSessionPartnersRemembered,
     string AnimeSearchTemplate,
-    string EpisodeSearchTemplate);
+    string EpisodeSearchTemplate,
+    bool AreListRulesApplied,
+    string StatusListDisplay,
+    IReadOnlyList<ListRule> ListRules);
 
 /// <summary>A partial update from the UI; null fields are left unchanged.</summary>
 public sealed record SettingsPatch
@@ -325,4 +340,10 @@ public sealed record SettingsPatch
     public string? GroupWatchListName { get; init; }
 
     public bool? AreSessionPartnersRemembered { get; init; }
+
+    public bool? AreListRulesApplied { get; init; }
+    public string? StatusListDisplay { get; init; }
+
+    /// <summary>Every rule, replacing the previous ones.</summary>
+    public IReadOnlyList<ListRule>? ListRules { get; init; }
 }

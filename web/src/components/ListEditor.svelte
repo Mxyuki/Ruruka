@@ -76,7 +76,7 @@
   }
 </script>
 
-<Modal {open} title={media.title.userPreferred} width="600px" {onclose}>
+<Modal {open} title={media.title.userPreferred} width="680px" {onclose}>
   <div class="grid">
     <label class="field">
       <span class="field-label">Statut</span>

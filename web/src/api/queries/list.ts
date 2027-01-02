@@ -1,6 +1,6 @@
 import { cached, invalidate, minuteMs } from '../cache';
 import { groupPartnersByCost } from '../../lib/partnerGroups';
-import { gql, gqlBatch } from '../client';
+import { gql, gqlBackground, gqlBatch } from '../client';
 import type { ComparisonEntry, FuzzyDate, ListEntry, ListEntryChanges, MediaListStatus, MediaType, PublicListEntry, ScoreFormat } from '../types';
 import { listEntryFields, mediaSummaryFields } from './fragments';
 
@@ -70,7 +70,7 @@ const comparisonListQuery = `
           status
           score100: score(format: POINT_100)
           score(format: $scoreFormat)
-          media { ${mediaSummaryFields} genres popularity tags { name rank isMediaSpoiler } }
+          media { ${mediaSummaryFields} popularity tags { name rank isMediaSpoiler } }
         }
       }
     }
@@ -123,43 +123,60 @@ export async function saveListEntry(mediaId: number, changes: ListEntryChanges):
   return SaveMediaListEntry;
 }
 
-/** A note rewrite of a bulk update: the note, and for some entries their custom lists or a first status. */
-export interface NoteSave {
-  mediaId: number;
-  notes: string;
-  customLists?: string[];
-  status?: MediaListStatus;
-  progress?: number;
-}
+/** One entry of a bulk update; the fields left out keep their value on AniList. */
+export type EntrySave = { mediaId: number } & Pick<ListEntryChanges, 'notes' | 'customLists' | 'hiddenFromStatusLists' | 'status' | 'progress'>;
 
 /** How many entries one bulk save request carries. */
-export const notesPerRequest = 10;
+export const entriesPerRequest = 10;
 
-// <-- Plusieurs SaveMediaListEntry alias dans un seul envoi : AniList compte quand même une requête par note, mais l'aller-retour est unique -->
-function noteSaveMutation(count: number): string {
+// <-- Plusieurs SaveMediaListEntry alias dans un seul envoi : AniList compte quand même une requête par dossier, mais l'aller-retour est unique -->
+function bulkSaveMutation(count: number): string {
   const indexes = [...Array(count).keys()];
-  const variables = indexes.map((index) => `$m${index}: Int, $n${index}: String, $c${index}: [String], $s${index}: MediaListStatus, $p${index}: Int`);
+  const variables = indexes.map(
+    (index) => `$m${index}: Int, $n${index}: String, $c${index}: [String], $h${index}: Boolean, $s${index}: MediaListStatus, $p${index}: Int`,
+  );
   const fields = indexes.map(
-    (index) => `e${index}: SaveMediaListEntry(mediaId: $m${index}, notes: $n${index}, customLists: $c${index}, status: $s${index}, progress: $p${index}) { ${listEntryFields} }`,
+    (index) => `e${index}: SaveMediaListEntry(
+      mediaId: $m${index}, notes: $n${index}, customLists: $c${index}, hiddenFromStatusLists: $h${index}, status: $s${index}, progress: $p${index}
+    ) { ${listEntryFields} }`,
   );
   return `mutation (${variables.join(', ')}) { ${fields.join(' ')} }`;
 }
 
 /**
- * Saves up to `notesPerRequest` notes in one queued background request. Each result is the saved entry,
+ * Saves up to `entriesPerRequest` entries in one queued background request. Each result is the saved entry,
  * or the error AniList gave for that one.
  */
-export async function saveNotes(saves: NoteSave[]): Promise<(ListEntry | Error)[]> {
+export async function saveEntries(saves: EntrySave[]): Promise<(ListEntry | Error)[]> {
+  // <-- Une variable absente n'est pas envoyée à AniList, qui garde alors la valeur du dossier -->
   const variables: Record<string, unknown> = {};
   saves.forEach((save, index) => {
     variables[`m${index}`] = save.mediaId;
     variables[`n${index}`] = save.notes;
-    if (save.customLists) variables[`c${index}`] = save.customLists;
-    if (save.status) variables[`s${index}`] = save.status;
-    if (save.progress !== undefined) variables[`p${index}`] = save.progress;
+    variables[`c${index}`] = save.customLists;
+    variables[`h${index}`] = save.hiddenFromStatusLists;
+    variables[`s${index}`] = save.status;
+    variables[`p${index}`] = save.progress;
   });
-  const { data, firstError } = await gqlBatch<Record<string, ListEntry | null>>(noteSaveMutation(saves.length), variables);
-  return saves.map((_, index) => data[`e${index}`] ?? new Error(firstError ?? 'AniList a refusé cette note.'));
+  const { data, firstError } = await gqlBatch<Record<string, ListEntry | null>>(bulkSaveMutation(saves.length), variables);
+  return saves.map((_, index) => data[`e${index}`] ?? new Error(firstError ?? 'AniList a refusé cette modification.'));
+}
+
+/** How many entries one visibility request carries; AniList counts it as a single request. */
+export const visibilitiesPerRequest = 50;
+
+const visibilityMutation = `
+  mutation ($ids: [Int], $isHidden: Boolean) {
+    UpdateMediaListEntries(ids: $ids, hiddenFromStatusLists: $isHidden) { mediaId hiddenFromStatusLists updatedAt }
+  }
+`;
+
+export type EntryVisibility = Pick<ListEntry, 'mediaId' | 'hiddenFromStatusLists' | 'updatedAt'>;
+
+/** Hides up to `visibilitiesPerRequest` entries (by entry id) from AniList's status lists, or shows them again. */
+export async function saveVisibility(entryIds: number[], isHidden: boolean): Promise<EntryVisibility[]> {
+  const { UpdateMediaListEntries } = await gqlBackground<{ UpdateMediaListEntries: EntryVisibility[] }>(visibilityMutation, { ids: entryIds, isHidden });
+  return UpdateMediaListEntries;
 }
 
 const deleteEntryMutation = `
